@@ -28,8 +28,8 @@ neobtop is an independent project inspired by [btop++](https://github.com/aristo
 You need a recent [Rust](https://rustup.rs).
 
 ```sh
-git clone https://github.com/TanKaizokuO/neotop
-cd neotop
+git clone https://github.com/TanKaizokuO/Neotop-GPU_Aware_System_Monitor
+cd Neotop-GPU_Aware_System_Monitor
 cargo build --release
 ./target/release/neobtop          # or: neobtop --demo, to try it with made-up data
 ```
