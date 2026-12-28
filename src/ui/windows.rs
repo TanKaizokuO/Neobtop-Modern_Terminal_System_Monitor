@@ -258,7 +258,7 @@ const fn opt(group: &'static str, name: &'static str, key: &'static str, choices
 
 pub const OPTS: [Opt; 12] = [
     opt("Start", "First screen", "start", &[("Main screen", S("main")), ("Memory", S("memory")), ("What grew", S("grew")), ("Processor", S("processor")), ("GPU", S("gpu"))], "What you see when neobtop opens."),
-    opt("", "Big block", "big_block", &[("Automatic", S("auto")), ("Processor", S("processor")), ("Memory", S("memory")), ("Disk", S("disk"))], "Automatic is the busiest graphics card, if there is one."),
+    opt("", "Big block", "big_block", &[("Automatic", S("auto")), ("Processor", S("processor")), ("Memory", S("memory")), ("Disk", S("disk"))], "Automatic is the busiest card with its own memory, or the processor."),
     opt("Look", "Colours", "theme", &[("Automatic", S("auto")), ("Dark", S("dark")), ("Light", S("light")), ("Terminal's own", S("terminal"))], "Automatic is dark, or the terminal's own if it can't show more."),
     opt("", "Temperature", "temperature", &[("°C", S("c")), ("°F", S("f"))], "How temperatures are written. Alert limits stay in °C."),
     opt("", "Update every", "refresh_ms", &[("0.5 s", I(500)), ("1 s", I(1000)), ("2 s", I(2000)), ("5 s", I(5000))], "Slower uses less power."),

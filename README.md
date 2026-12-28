@@ -4,7 +4,7 @@
 
 ![neobtop's main screen on a laptop with Intel graphics, showing real readings](docs/real-intel.png)
 
-*Real data from a laptop with Intel graphics. neobtop ran in a container with a few test programs, so the list and the GPU figures cover only those.*
+*Real data from a laptop with Intel graphics. neobtop ran in a container with a few test programs, so the list and the GPU figures cover only those. The graphics block was made the big one by pressing `2`; on a laptop like this neobtop starts with the processor.*
 
 neobtop is an independent project inspired by [btop++](https://github.com/aristocratos/btop) by Jakob P. Liljenberg (aristocratos). It shares no code with btop and isn't affiliated with it. If you want the original, use it: it's excellent.
 
