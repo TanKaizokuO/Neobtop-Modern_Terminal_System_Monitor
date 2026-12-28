@@ -393,7 +393,7 @@ impl App {
                 oldest = s.ts;
             }
         }
-        let mut v: Vec<Option<f32>> = sums.into_iter().map(|(sum, k)| (k > 0).then(|| sum / k as f32)).collect();
+        let mut v: Vec<Option<f32>> = sums.into_iter().map(|(sum, k)| (k > 0).then_some(sum / k as f32)).collect();
         // A slow refresh leaves columns without a reading; carry the last one over.
         for i in 1..n {
             v[i] = v[i].or(v[i - 1]);
