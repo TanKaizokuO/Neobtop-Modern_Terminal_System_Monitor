@@ -2,41 +2,51 @@
 
 **A system monitor that knows your GPU, remembers the past, and shows your containers.**
 
-![neobtop's main screen, with made-up data from demo mode](docs/overview.png)
+![neobtop's main screen on a laptop with Intel graphics, showing real readings](docs/real-intel.png)
+
+*Real data from a laptop with Intel graphics. neobtop ran in a container with a few test programs, so the list and the GPU figures cover only those.*
 
 neobtop is an independent project inspired by [btop++](https://github.com/aristocratos/btop) by Jakob P. Liljenberg (aristocratos). It shares no code with btop and isn't affiliated with it. If you want the original, use it: it's excellent.
 
-> **Status:** early version, still in development. See [what has been tested](#what-has-been-tested).
+> **Status:** early version, still in development. GPU support has been used only on Intel graphics. NVIDIA, AMD and Apple support is written but untested on real cards. See [what has been tested](#what-has-been-tested).
 
 ## What it does
 
 - **Read it from across the room.** The main screen is one big block and a few small ones: each GPU, the processor, memory and the fullest disk. Every block fills to its current level like a tank, with the last few minutes as a fainter shape behind it. Memory and disks turn red at 90%. Press `1` to `9`, or click a block, to make it the big one; the list and timeline follow.
 - **See what is using it.** Press `m` for memory, `c` for the processor or `g` for the GPU. Each app is a block as large as its share, with a list below that says where it goes, such as "8 web pages hold 2.5 GB". Helpers count towards the app that started them. Press `Enter` to open an app and see its parts.
 - **See what grew.** Press `w` to compare memory now with an hour ago, app by app.
-- **GPU per app.** GPU use and GPU memory are columns in the process list, next to CPU and memory, coloured by the card each app runs on. NVIDIA, AMD and Intel work without special build options.
+- **GPU per app.** GPU use and GPU memory are columns in the process list, next to CPU and memory, coloured by the card each app runs on. NVIDIA, AMD and Intel need no special build options, though only Intel has been tried on real hardware.
 - **Look back in time.** neobtop saves what it sees. Press `←` to go back, or `[` to jump to the last spike, and the whole screen shows that moment, including the processes.
 - **Grouped by app.** One line for a browser and its 20 processes, with what each one is. Press `Enter` to open it.
 - **Containers and services.** Docker, Podman, and the system's own services, with their CPU and memory. Start, stop and restart them.
 - **Alerts and data for other tools.** Desktop and webhook alerts, JSON output, and a Prometheus endpoint.
 
+![neobtop's main screen, with made-up data from demo mode](docs/overview.png)
+
+*Demo mode: all data in this picture is made up.*
+
 ![The memory screen, with made-up data from demo mode](docs/memory.png)
 
+*Demo mode: all data in this picture is made up.*
+
 ![The GPU screen, with made-up data from demo mode](docs/gpu.png)
+
+*Demo mode: all data in this picture is made up.*
 
 ## Install
 
 | System | Download | Then |
 | --- | --- | --- |
-| Debian, Ubuntu, Mint | `.deb`: [x86_64](https://github.com/TanKaizokuO/Neotop-Modern_Terminal_System_Monitor/releases/latest/download/neobtop-linux-x86_64.deb), [ARM64](https://github.com/TanKaizokuO/Neotop-Modern_Terminal_System_Monitor/releases/latest/download/neobtop-linux-arm64.deb) | `sudo apt install ./neobtop-linux-*.deb` |
-| Fedora, RHEL, Rocky, Alma | `.rpm`: [x86_64](https://github.com/TanKaizokuO/Neotop-Modern_Terminal_System_Monitor/releases/latest/download/neobtop-linux-x86_64.rpm), [ARM64](https://github.com/TanKaizokuO/Neotop-Modern_Terminal_System_Monitor/releases/latest/download/neobtop-linux-arm64.rpm) | `sudo dnf install ./neobtop-linux-*.rpm` |
-| Arch, Manjaro | `.pkg.tar.zst`: [x86_64](https://github.com/TanKaizokuO/Neotop-Modern_Terminal_System_Monitor/releases/latest/download/neobtop-linux-x86_64.pkg.tar.zst) | `sudo pacman -U neobtop-linux-*.pkg.tar.zst` |
-| Any other Linux with glibc 2.28 or newer | `.tar.gz`: [x86_64](https://github.com/TanKaizokuO/Neotop-Modern_Terminal_System_Monitor/releases/latest/download/neobtop-linux-x86_64.tar.gz), [ARM64](https://github.com/TanKaizokuO/Neotop-Modern_Terminal_System_Monitor/releases/latest/download/neobtop-linux-arm64.tar.gz) | `sudo tar -xzf neobtop-linux-*.tar.gz -C /usr/local/bin neobtop` |
-| macOS, Apple silicon and Intel | [`.pkg`](https://github.com/TanKaizokuO/Neotop-Modern_Terminal_System_Monitor/releases/latest/download/neobtop-macos.pkg) or [`.tar.gz`](https://github.com/TanKaizokuO/Neotop-Modern_Terminal_System_Monitor/releases/latest/download/neobtop-macos.tar.gz) | open the `.pkg` |
-| Windows, 64-bit | [`.exe`](https://github.com/TanKaizokuO/Neotop-Modern_Terminal_System_Monitor/releases/latest/download/neobtop-windows-x86_64.exe) | rename it to `neobtop.exe`, put it in a folder you'll keep, and run it from a terminal there |
+| Debian, Ubuntu, Mint | `.deb`: [x86_64](https://github.com/TanKaizokuO/Neobtop-Modern_Terminal_System_Monitor/releases/latest/download/neobtop-linux-x86_64.deb), [ARM64](https://github.com/TanKaizokuO/Neobtop-Modern_Terminal_System_Monitor/releases/latest/download/neobtop-linux-arm64.deb) | `sudo apt install ./neobtop-linux-*.deb` |
+| Fedora, RHEL, Rocky, Alma | `.rpm`: [x86_64](https://github.com/TanKaizokuO/Neobtop-Modern_Terminal_System_Monitor/releases/latest/download/neobtop-linux-x86_64.rpm), [ARM64](https://github.com/TanKaizokuO/Neobtop-Modern_Terminal_System_Monitor/releases/latest/download/neobtop-linux-arm64.rpm) | `sudo dnf install ./neobtop-linux-*.rpm` |
+| Arch, Manjaro | `.pkg.tar.zst`: [x86_64](https://github.com/TanKaizokuO/Neobtop-Modern_Terminal_System_Monitor/releases/latest/download/neobtop-linux-x86_64.pkg.tar.zst) | `sudo pacman -U neobtop-linux-*.pkg.tar.zst` |
+| Any other Linux with glibc 2.28 or newer | `.tar.gz`: [x86_64](https://github.com/TanKaizokuO/Neobtop-Modern_Terminal_System_Monitor/releases/latest/download/neobtop-linux-x86_64.tar.gz), [ARM64](https://github.com/TanKaizokuO/Neobtop-Modern_Terminal_System_Monitor/releases/latest/download/neobtop-linux-arm64.tar.gz) | `sudo tar -xzf neobtop-linux-*.tar.gz -C /usr/local/bin neobtop` |
+| macOS, Apple silicon and Intel | [`.pkg`](https://github.com/TanKaizokuO/Neobtop-Modern_Terminal_System_Monitor/releases/latest/download/neobtop-macos.pkg) or [`.tar.gz`](https://github.com/TanKaizokuO/Neobtop-Modern_Terminal_System_Monitor/releases/latest/download/neobtop-macos.tar.gz) | open the `.pkg` |
+| Windows, 64-bit | [`.exe`](https://github.com/TanKaizokuO/Neobtop-Modern_Terminal_System_Monitor/releases/latest/download/neobtop-windows-x86_64.exe) | rename it to `neobtop.exe`, put it in a folder you'll keep, and run it from a terminal there |
 
 Then run `neobtop`, or `neobtop --demo` to try it with made-up data.
 
-The macOS and Windows files aren't signed, so the system warns you the first time. On macOS, go to System Settings, Privacy & Security, and choose Open Anyway. On Windows, choose More info, then Run anyway. To check a download, compare it with [SHA256SUMS](https://github.com/TanKaizokuO/Neotop-Modern_Terminal_System_Monitor/releases/latest/download/SHA256SUMS).
+The macOS and Windows files aren't signed, so the system warns you the first time. On macOS, go to System Settings, Privacy & Security, and choose Open Anyway. On Windows, choose More info, then Run anyway. To check a download, compare it with [SHA256SUMS](https://github.com/TanKaizokuO/Neobtop-Modern_Terminal_System_Monitor/releases/latest/download/SHA256SUMS).
 
 neobtop doesn't update itself. To update, install the newer file the same way.
 
@@ -47,7 +57,7 @@ Paste this into Claude Code, Codex, Cursor or any agent that can run commands:
 ```text
 Install neobtop, a terminal system monitor, on this computer.
 
-Files are at https://github.com/TanKaizokuO/Neotop-Modern_Terminal_System_Monitor/releases/latest/download/<file>
+Files are at https://github.com/TanKaizokuO/Neobtop-Modern_Terminal_System_Monitor/releases/latest/download/<file>
 
 1. Find the operating system, the processor type and, on Linux, the package manager. Choose one file:
    - apt: neobtop-linux-x86_64.deb or neobtop-linux-arm64.deb
@@ -73,8 +83,8 @@ Files are at https://github.com/TanKaizokuO/Neotop-Modern_Terminal_System_Monito
 You need a recent [Rust](https://rustup.rs).
 
 ```sh
-git clone https://github.com/TanKaizokuO/Neotop-Modern_Terminal_System_Monitor
-cd Neotop-Modern_Terminal_System_Monitor
+git clone https://github.com/TanKaizokuO/Neobtop-Modern_Terminal_System_Monitor
+cd Neobtop-Modern_Terminal_System_Monitor
 cargo build --release
 ./target/release/neobtop
 ```
