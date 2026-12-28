@@ -6,7 +6,7 @@
 
 neobtop is an independent project inspired by [btop++](https://github.com/aristocratos/btop) by Jakob P. Liljenberg (aristocratos). It shares no code with btop and isn't affiliated with it. If you want the original, use it: it's excellent.
 
-> **Status:** in development, not released. See [what has been tested](#what-has-been-tested).
+> **Status:** early version, still in development. See [what has been tested](#what-has-been-tested).
 
 ## What it does
 
@@ -23,7 +23,52 @@ neobtop is an independent project inspired by [btop++](https://github.com/aristo
 
 ![The GPU screen, with made-up data from demo mode](docs/gpu.png)
 
-## Run it
+## Install
+
+| System | Download | Then |
+| --- | --- | --- |
+| Debian, Ubuntu, Mint | `.deb`: [x86_64](https://github.com/TanKaizokuO/Neotop-GPU_Aware_System_Monitor/releases/latest/download/neobtop-linux-x86_64.deb), [ARM64](https://github.com/TanKaizokuO/Neotop-GPU_Aware_System_Monitor/releases/latest/download/neobtop-linux-arm64.deb) | `sudo apt install ./neobtop-linux-*.deb` |
+| Fedora, RHEL, Rocky, Alma | `.rpm`: [x86_64](https://github.com/TanKaizokuO/Neotop-GPU_Aware_System_Monitor/releases/latest/download/neobtop-linux-x86_64.rpm), [ARM64](https://github.com/TanKaizokuO/Neotop-GPU_Aware_System_Monitor/releases/latest/download/neobtop-linux-arm64.rpm) | `sudo dnf install ./neobtop-linux-*.rpm` |
+| Arch, Manjaro | `.pkg.tar.zst`: [x86_64](https://github.com/TanKaizokuO/Neotop-GPU_Aware_System_Monitor/releases/latest/download/neobtop-linux-x86_64.pkg.tar.zst) | `sudo pacman -U neobtop-linux-*.pkg.tar.zst` |
+| Any other Linux with glibc 2.28 or newer | `.tar.gz`: [x86_64](https://github.com/TanKaizokuO/Neotop-GPU_Aware_System_Monitor/releases/latest/download/neobtop-linux-x86_64.tar.gz), [ARM64](https://github.com/TanKaizokuO/Neotop-GPU_Aware_System_Monitor/releases/latest/download/neobtop-linux-arm64.tar.gz) | `sudo tar -xzf neobtop-linux-*.tar.gz -C /usr/local/bin neobtop` |
+| macOS, Apple silicon and Intel | [`.pkg`](https://github.com/TanKaizokuO/Neotop-GPU_Aware_System_Monitor/releases/latest/download/neobtop-macos.pkg) or [`.tar.gz`](https://github.com/TanKaizokuO/Neotop-GPU_Aware_System_Monitor/releases/latest/download/neobtop-macos.tar.gz) | open the `.pkg` |
+| Windows, 64-bit | [`.exe`](https://github.com/TanKaizokuO/Neotop-GPU_Aware_System_Monitor/releases/latest/download/neobtop-windows-x86_64.exe) | rename it to `neobtop.exe`, put it in a folder you'll keep, and run it from a terminal there |
+
+Then run `neobtop`, or `neobtop --demo` to try it with made-up data.
+
+The macOS and Windows files aren't signed, so the system warns you the first time. On macOS, go to System Settings, Privacy & Security, and choose Open Anyway. On Windows, choose More info, then Run anyway. To check a download, compare it with [SHA256SUMS](https://github.com/TanKaizokuO/Neotop-GPU_Aware_System_Monitor/releases/latest/download/SHA256SUMS).
+
+neobtop doesn't update itself. To update, install the newer file the same way.
+
+### Let an AI agent install it
+
+Paste this into Claude Code, Codex, Cursor or any agent that can run commands:
+
+```text
+Install neobtop, a terminal system monitor, on this computer.
+
+Files are at https://github.com/TanKaizokuO/Neotop-GPU_Aware_System_Monitor/releases/latest/download/<file>
+
+1. Find the operating system, the processor type and, on Linux, the package manager. Choose one file:
+   - apt: neobtop-linux-x86_64.deb or neobtop-linux-arm64.deb
+   - dnf: neobtop-linux-x86_64.rpm or neobtop-linux-arm64.rpm
+   - pacman, x86_64 only: neobtop-linux-x86_64.pkg.tar.zst
+   - other Linux with glibc 2.28 or newer: neobtop-linux-x86_64.tar.gz or neobtop-linux-arm64.tar.gz
+   - macOS, any Mac: neobtop-macos.tar.gz
+   - Windows, 64-bit: neobtop-windows-x86_64.exe
+   If none fits (Alpine, for example), tell me and stop.
+2. Download it and SHA256SUMS to a temporary folder. Check that the file's SHA-256 matches its line. If it doesn't, stop.
+3. Install it:
+   - .deb, .rpm, .pkg.tar.zst: use the package manager on the downloaded file. Ask me before using sudo. If sudo needs a password you can't enter, give me the command to run.
+   - .tar.gz: extract only the program, neobtop, into ~/.local/bin.
+   - .exe: save it as %LOCALAPPDATA%\Programs\neobtop\neobtop.exe.
+   If that folder isn't on my PATH, ask me before adding it.
+4. Check it with "neobtop --version" and "neobtop json", which prints one reading and exits. Don't run "neobtop" alone: it opens a full-screen program and waits for keys.
+5. Don't turn on the background recorder ("neobtop recorder enable") unless I ask.
+6. Tell me what you installed, where it is and how to remove it. Then tell me to run "neobtop" to open it, or "neobtop --demo" to try it with made-up data.
+```
+
+### Build it yourself
 
 You need a recent [Rust](https://rustup.rs).
 
@@ -31,8 +76,10 @@ You need a recent [Rust](https://rustup.rs).
 git clone https://github.com/TanKaizokuO/Neotop-GPU_Aware_System_Monitor
 cd Neotop-GPU_Aware_System_Monitor
 cargo build --release
-./target/release/neobtop          # or: neobtop --demo, to try it with made-up data
+./target/release/neobtop
 ```
+
+## Use it
 
 The first time it opens, a short tour teaches the main keys on your own screen. `q` leaves it. To see it again, choose Tour in the menu or run `neobtop --tour`.
 
@@ -93,6 +140,8 @@ On Intel GPUs under Linux, only your own processes are counted unless you use `s
 ## What has been tested
 
 neobtop runs on a Linux laptop with Intel graphics, where its figures were compared with the system's own tools. Automated tests run on Linux, macOS and Windows for every change, but nobody has used the macOS or Windows version yet. NVIDIA, AMD and Apple GPU support is written but hasn't been tried on real cards.
+
+The x86_64 Linux packages were installed and run on clean Debian 11, AlmaLinux 8, Fedora and Arch systems in containers.
 
 ## License
 

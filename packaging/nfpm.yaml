@@ -1,0 +1,32 @@
+# Builds the .deb, .rpm and Arch packages. Run from the repository's root with
+# VERSION, ARCH (amd64 or arm64) and BIN (path to the built program) set.
+name: neobtop
+version: ${VERSION}
+arch: ${ARCH}
+platform: linux
+section: utils
+priority: optional
+maintainer: TanKaizokuO <TanKaizokuO@users.noreply.github.com>
+description: System monitor with GPU use per app, history you can replay, and containers and services
+homepage: https://github.com/TanKaizokuO/Neotop-GPU_Aware_System_Monitor
+license: Apache-2.0
+contents:
+  - src: ${BIN}
+    dst: /usr/bin/neobtop
+    expand: true
+    file_info:
+      mode: 0755
+  - src: LICENSE
+    dst: /usr/share/doc/neobtop/LICENSE
+    file_info:
+      mode: 0644
+overrides:
+  deb:
+    depends:
+      - libc6 (>= 2.28)
+  rpm:
+    depends:
+      - glibc >= 2.28
+  archlinux:
+    depends:
+      - glibc

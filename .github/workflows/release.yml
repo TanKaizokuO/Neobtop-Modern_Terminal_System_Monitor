@@ -1,0 +1,123 @@
+# Builds every download. A tag such as v0.1.0 also publishes them as a release;
+# pull requests that touch packaging, and manual runs, only build and test.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths: [packaging/**, .github/workflows/release.yml, Cargo.toml]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  NFPM_IMAGE: goreleaser/nfpm:v2.49.2
+jobs:
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, arch: amd64, name: x86_64 }
+          - { os: ubuntu-24.04-arm, arch: arm64, name: arm64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal
+      - run: pipx install cargo-zigbuild==0.25.1 && pipx inject cargo-zigbuild ziglang==0.17.1
+      # Linked against glibc 2.28, so it also runs on older systems.
+      - name: Build
+        run: |
+          target="$(uname -m)-unknown-linux-gnu"
+          venvs=$(pipx environment --value PIPX_LOCAL_VENVS)
+          export PATH="$venvs/cargo-zigbuild/bin:$PATH"
+          cargo zigbuild --locked --release --target "$target.2.28"
+          mkdir dist stage
+          cp "target/$target/release/neobtop" LICENSE stage/
+      - name: Package
+        env:
+          ARCH: ${{ matrix.arch }}
+          NAME: neobtop-linux-${{ matrix.name }}
+        run: |
+          VERSION=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
+          tar -C stage -czf "dist/$NAME.tar.gz" neobtop LICENSE
+          for kind in deb:deb rpm:rpm archlinux:pkg.tar.zst; do
+            docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/w" -w /w \
+              -e VERSION="$VERSION" -e ARCH -e BIN=stage/neobtop "$NFPM_IMAGE" \
+              package -f packaging/nfpm.yaml -p "${kind%%:*}" -t "dist/$NAME.${kind#*:}"
+          done
+      - name: Install each package on a clean system
+        env:
+          NAME: neobtop-linux-${{ matrix.name }}
+        run: |
+          try() { docker run --rm -v "$PWD/dist:/d:ro" "$1" sh -ec "$2; neobtop --version; neobtop json > /tmp/out; head -c 200 /tmp/out"; echo; }
+          try debian:11 "apt-get update -qq; apt-get install -y -qq /d/$NAME.deb"
+          try almalinux:8 "dnf install -y -q /d/$NAME.rpm"
+          try debian:11 "tar -xzf /d/$NAME.tar.gz -C /usr/local/bin neobtop"
+          if [ "$(uname -m)" = x86_64 ]; then try archlinux:latest "pacman -U --noconfirm /d/$NAME.pkg.tar.zst"; fi
+      - uses: actions/upload-artifact@v7
+        with: { name: "linux-${{ matrix.name }}", path: dist/, if-no-files-found: error }
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal --target aarch64-apple-darwin,x86_64-apple-darwin
+      - name: Build one program for Apple silicon and Intel
+        run: |
+          cargo build --locked --release --target aarch64-apple-darwin --target x86_64-apple-darwin
+          mkdir -p dist stage root/usr/local/bin
+          lipo -create -output stage/neobtop target/{aarch64,x86_64}-apple-darwin/release/neobtop
+          codesign --force --sign - stage/neobtop
+          cp LICENSE stage/
+      - name: Package
+        run: |
+          VERSION=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
+          tar -C stage -czf dist/neobtop-macos.tar.gz neobtop LICENSE
+          cp stage/neobtop root/usr/local/bin/
+          pkgbuild --root root --identifier io.github.neobtop --version "$VERSION" --install-location / dist/neobtop-macos.pkg
+      - name: Install it
+        run: |
+          sudo installer -pkg dist/neobtop-macos.pkg -target /
+          lipo -archs /usr/local/bin/neobtop
+          /usr/local/bin/neobtop --version
+          /usr/local/bin/neobtop json > out.json && head -c 200 out.json
+      - uses: actions/upload-artifact@v7
+        with: { name: macos, path: dist/, if-no-files-found: error }
+
+  windows:
+    runs-on: windows-latest
+    env:
+      # No separate Visual C++ runtime to install.
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal
+      - shell: bash
+        run: |
+          cargo build --locked --release
+          mkdir dist
+          cp target/release/neobtop.exe dist/neobtop-windows-x86_64.exe
+          dist/neobtop-windows-x86_64.exe --version
+          dist/neobtop-windows-x86_64.exe json > out.json && head -c 200 out.json
+      - uses: actions/upload-artifact@v7
+        with: { name: windows, path: dist/, if-no-files-found: error }
+
+  publish:
+    if: github.event_name == 'push'
+    needs: [linux, macos, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: dist, merge-multiple: true }
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
+          [ "$TAG" = "v$VERSION" ] || { echo "Tag $TAG doesn't match version $VERSION in Cargo.toml"; exit 1; }
+          (cd dist && sha256sum neobtop-* > SHA256SUMS && cat SHA256SUMS)
+          gh release create "$TAG" --verify-tag --title "neobtop $VERSION" --generate-notes dist/*
