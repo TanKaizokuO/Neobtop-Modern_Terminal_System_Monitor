@@ -1,0 +1,16 @@
+/target
+
+# Design drafts, kept local
+/design/
+
+# Local settings, tools and system files
+.env
+.env.*
+!.env.example
+.venv/
+.omp/
+.claude/
+__pycache__/
+node_modules/
+.DS_Store
+Thumbs.db
