@@ -8,7 +8,7 @@ section: utils
 priority: optional
 maintainer: TanKaizokuO <TanKaizokuO@users.noreply.github.com>
 description: System monitor with GPU use per app, history you can replay, and containers and services
-homepage: https://github.com/TanKaizokuO/Neotop-GPU_Aware_System_Monitor
+homepage: https://github.com/TanKaizokuO/Neotop-Modern_Terminal_System_Monitor
 license: Apache-2.0
 contents:
   - src: ${BIN}

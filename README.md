@@ -27,16 +27,16 @@ neobtop is an independent project inspired by [btop++](https://github.com/aristo
 
 | System | Download | Then |
 | --- | --- | --- |
-| Debian, Ubuntu, Mint | `.deb`: [x86_64](https://github.com/TanKaizokuO/Neotop-GPU_Aware_System_Monitor/releases/latest/download/neobtop-linux-x86_64.deb), [ARM64](https://github.com/TanKaizokuO/Neotop-GPU_Aware_System_Monitor/releases/latest/download/neobtop-linux-arm64.deb) | `sudo apt install ./neobtop-linux-*.deb` |
-| Fedora, RHEL, Rocky, Alma | `.rpm`: [x86_64](https://github.com/TanKaizokuO/Neotop-GPU_Aware_System_Monitor/releases/latest/download/neobtop-linux-x86_64.rpm), [ARM64](https://github.com/TanKaizokuO/Neotop-GPU_Aware_System_Monitor/releases/latest/download/neobtop-linux-arm64.rpm) | `sudo dnf install ./neobtop-linux-*.rpm` |
-| Arch, Manjaro | `.pkg.tar.zst`: [x86_64](https://github.com/TanKaizokuO/Neotop-GPU_Aware_System_Monitor/releases/latest/download/neobtop-linux-x86_64.pkg.tar.zst) | `sudo pacman -U neobtop-linux-*.pkg.tar.zst` |
-| Any other Linux with glibc 2.28 or newer | `.tar.gz`: [x86_64](https://github.com/TanKaizokuO/Neotop-GPU_Aware_System_Monitor/releases/latest/download/neobtop-linux-x86_64.tar.gz), [ARM64](https://github.com/TanKaizokuO/Neotop-GPU_Aware_System_Monitor/releases/latest/download/neobtop-linux-arm64.tar.gz) | `sudo tar -xzf neobtop-linux-*.tar.gz -C /usr/local/bin neobtop` |
-| macOS, Apple silicon and Intel | [`.pkg`](https://github.com/TanKaizokuO/Neotop-GPU_Aware_System_Monitor/releases/latest/download/neobtop-macos.pkg) or [`.tar.gz`](https://github.com/TanKaizokuO/Neotop-GPU_Aware_System_Monitor/releases/latest/download/neobtop-macos.tar.gz) | open the `.pkg` |
-| Windows, 64-bit | [`.exe`](https://github.com/TanKaizokuO/Neotop-GPU_Aware_System_Monitor/releases/latest/download/neobtop-windows-x86_64.exe) | rename it to `neobtop.exe`, put it in a folder you'll keep, and run it from a terminal there |
+| Debian, Ubuntu, Mint | `.deb`: [x86_64](https://github.com/TanKaizokuO/Neotop-Modern_Terminal_System_Monitor/releases/latest/download/neobtop-linux-x86_64.deb), [ARM64](https://github.com/TanKaizokuO/Neotop-Modern_Terminal_System_Monitor/releases/latest/download/neobtop-linux-arm64.deb) | `sudo apt install ./neobtop-linux-*.deb` |
+| Fedora, RHEL, Rocky, Alma | `.rpm`: [x86_64](https://github.com/TanKaizokuO/Neotop-Modern_Terminal_System_Monitor/releases/latest/download/neobtop-linux-x86_64.rpm), [ARM64](https://github.com/TanKaizokuO/Neotop-Modern_Terminal_System_Monitor/releases/latest/download/neobtop-linux-arm64.rpm) | `sudo dnf install ./neobtop-linux-*.rpm` |
+| Arch, Manjaro | `.pkg.tar.zst`: [x86_64](https://github.com/TanKaizokuO/Neotop-Modern_Terminal_System_Monitor/releases/latest/download/neobtop-linux-x86_64.pkg.tar.zst) | `sudo pacman -U neobtop-linux-*.pkg.tar.zst` |
+| Any other Linux with glibc 2.28 or newer | `.tar.gz`: [x86_64](https://github.com/TanKaizokuO/Neotop-Modern_Terminal_System_Monitor/releases/latest/download/neobtop-linux-x86_64.tar.gz), [ARM64](https://github.com/TanKaizokuO/Neotop-Modern_Terminal_System_Monitor/releases/latest/download/neobtop-linux-arm64.tar.gz) | `sudo tar -xzf neobtop-linux-*.tar.gz -C /usr/local/bin neobtop` |
+| macOS, Apple silicon and Intel | [`.pkg`](https://github.com/TanKaizokuO/Neotop-Modern_Terminal_System_Monitor/releases/latest/download/neobtop-macos.pkg) or [`.tar.gz`](https://github.com/TanKaizokuO/Neotop-Modern_Terminal_System_Monitor/releases/latest/download/neobtop-macos.tar.gz) | open the `.pkg` |
+| Windows, 64-bit | [`.exe`](https://github.com/TanKaizokuO/Neotop-Modern_Terminal_System_Monitor/releases/latest/download/neobtop-windows-x86_64.exe) | rename it to `neobtop.exe`, put it in a folder you'll keep, and run it from a terminal there |
 
 Then run `neobtop`, or `neobtop --demo` to try it with made-up data.
 
-The macOS and Windows files aren't signed, so the system warns you the first time. On macOS, go to System Settings, Privacy & Security, and choose Open Anyway. On Windows, choose More info, then Run anyway. To check a download, compare it with [SHA256SUMS](https://github.com/TanKaizokuO/Neotop-GPU_Aware_System_Monitor/releases/latest/download/SHA256SUMS).
+The macOS and Windows files aren't signed, so the system warns you the first time. On macOS, go to System Settings, Privacy & Security, and choose Open Anyway. On Windows, choose More info, then Run anyway. To check a download, compare it with [SHA256SUMS](https://github.com/TanKaizokuO/Neotop-Modern_Terminal_System_Monitor/releases/latest/download/SHA256SUMS).
 
 neobtop doesn't update itself. To update, install the newer file the same way.
 
@@ -47,7 +47,7 @@ Paste this into Claude Code, Codex, Cursor or any agent that can run commands:
 ```text
 Install neobtop, a terminal system monitor, on this computer.
 
-Files are at https://github.com/TanKaizokuO/Neotop-GPU_Aware_System_Monitor/releases/latest/download/<file>
+Files are at https://github.com/TanKaizokuO/Neotop-Modern_Terminal_System_Monitor/releases/latest/download/<file>
 
 1. Find the operating system, the processor type and, on Linux, the package manager. Choose one file:
    - apt: neobtop-linux-x86_64.deb or neobtop-linux-arm64.deb
@@ -73,8 +73,8 @@ Files are at https://github.com/TanKaizokuO/Neotop-GPU_Aware_System_Monitor/rele
 You need a recent [Rust](https://rustup.rs).
 
 ```sh
-git clone https://github.com/TanKaizokuO/Neotop-GPU_Aware_System_Monitor
-cd Neotop-GPU_Aware_System_Monitor
+git clone https://github.com/TanKaizokuO/Neotop-Modern_Terminal_System_Monitor
+cd Neotop-Modern_Terminal_System_Monitor
 cargo build --release
 ./target/release/neobtop
 ```
