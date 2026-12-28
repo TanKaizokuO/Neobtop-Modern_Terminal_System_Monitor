@@ -1,7 +1,7 @@
 //! Drawing. Reads the app state and paints it; also records what the mouse can hit.
 use super::app::*;
 use super::tour::{self, Parts, Step};
-use super::{blocks, graph, theme, who, windows};
+use super::{blocks, files, graph, theme, who, windows};
 use crate::alerts;
 use crate::model::*;
 use crate::util::{bytes, clock, duration, rate, shorten};
@@ -31,7 +31,9 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     // Tall windows get a two-row timeline with times below it, and more air.
     let tall = h >= 32;
     let edge = if w >= 100 { 2 } else { 1 };
-    let list_end = area.bottom() - if tall { 5 } else if h >= 16 { 3 } else { 1 };
+    // A scan has only one time, so there is no timeline below it.
+    let timed = app.focus != Focus::Files;
+    let list_end = area.bottom() - if !timed { 2 } else if tall { 5 } else if h >= 16 { 3 } else { 1 };
 
     if app.focus == Focus::Overview {
         let (y, bh) = match (w, h) {
@@ -59,6 +61,8 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         }
     } else if who::is_view(app.focus) {
         who::draw(buf, area, list_end, app);
+    } else if app.focus == Focus::Files {
+        files::draw(buf, area, list_end, app);
     } else {
         let top = area.y + u16::from(tall);
         let a = Rect { x: area.x + edge - 1, width: w - (edge - 1) * 2, y: top, height: list_end - top };
@@ -69,7 +73,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     }
     let text = if w >= 140 { 4 } else { 2 };
     let line = Rect { x: area.x + text, width: w - text - if w >= 140 { 3 } else { 2 }, ..area };
-    if h >= 16 {
+    if h >= 16 && timed {
         let (y, height) = if tall { (area.bottom() - 4, 3) } else { (area.bottom() - 2, 1) };
         parts.time = Rect { y, height, ..area };
         timeline(buf, Rect { y, height, ..line }, app);
@@ -194,10 +198,11 @@ fn focus(buf: &mut Buffer, a: Rect, app: &mut App) -> u16 {
         Focus::Disk => {
             let (r_, w_) = s.disks.iter().fold((0, 0), |a, d| (a.0 + d.read_bps, a.1 + d.write_bps));
             title(buf, a, app, "Disks", t.disk, parts(app, vec![Some((format!("read {}", rate(r_)), t.text)), Some((format!("write {}", rate(w_)), t.text))]));
-            let h = gh.min(5);
+            // Without much room the buttons matter more than the graph.
+            let h = if a.height < 16 { 0 } else { gh.min(5) };
             let (v, peak) = scaled(app.series(n, |s| (!s.disks.is_empty()).then(|| s.disk_io() as f32)));
             graph::area(buf, Rect { height: h, ..graph_at }, &v, peak, t.disk, None);
-            let mut y = a.y + h + 2;
+            let mut y = a.y + 1 + if h > 0 { h + 1 } else { 0 };
             let max = (a.height / 4).max(2) as usize;
             for d in s.disks.iter().take(max) {
                 put(buf, a.x + 1, y, 22, &shorten(&d.mount, 21), fg(t.text));
@@ -207,7 +212,8 @@ fn focus(buf: &mut Buffer, a: Rect, app: &mut App) -> u16 {
                 buf.set_line(a.x + 26 + w, y, &l, a.right().saturating_sub(a.x + 26 + w));
                 y += 1;
             }
-            y + 1
+            y += u16::from(h > 0);
+            files::buttons(buf, Rect { y, height: a.bottom().saturating_sub(y), ..a }, app)
         }
         Focus::Containers => {
             let up = s.containers.iter().filter(|c| c.running).count();
@@ -220,7 +226,7 @@ fn focus(buf: &mut Buffer, a: Rect, app: &mut App) -> u16 {
             a.y + 2
         }
         Focus::Alerts => alerts(buf, a, app),
-        Focus::Overview | Focus::Cpu | Focus::Memory | Focus::Gpu => a.y,
+        Focus::Overview | Focus::Cpu | Focus::Memory | Focus::Gpu | Focus::Files => a.y,
     }
 }
 
@@ -393,7 +399,7 @@ fn list(buf: &mut Buffer, a: Rect, app: &mut App) {
         let y = a.y + 1 + i as u16;
         let line = Rect { x: a.x, y, width: a.width, height: 1 };
         app.hits.push((line, Hit::Row(at)));
-        let chosen = at == app.sel;
+        let chosen = at == app.sel && app.files.button.is_none();
         if chosen {
             buf.set_style(line, Style::new().bg(t.select));
         }
@@ -491,7 +497,7 @@ pub fn since(start: i64, now: i64) -> String {
 /// With only 16 colours, coloured text can vanish on the marked row, so make it black on grey.
 fn plain_select(buf: &mut Buffer, a: Rect, app: &App) {
     let i = app.sel.wrapping_sub(app.offset);
-    if app.theme.ground == Color::Reset && i < app.page && app.sel < app.rows.len() {
+    if app.theme.ground == Color::Reset && i < app.page && app.sel < app.rows.len() && app.files.button.is_none() {
         buf.set_style(row(a, a.y + 1 + i as u16), Style::new().fg(Color::Black).bg(Color::Gray));
     }
 }
@@ -681,7 +687,7 @@ fn timeline(buf: &mut Buffer, a: Rect, app: &mut App) {
     let lead = match app.focus {
         Focus::Cpu | Focus::Threads => Lead::Cpu,
         Focus::Memory => Lead::Mem,
-        Focus::Disk => Lead::Disk,
+        Focus::Disk | Focus::Files => Lead::Disk,
         Focus::Gpu | Focus::Cards if !matches!(app.lead(), Lead::Gpu(_)) => app.order().into_iter().find(|l| matches!(l, Lead::Gpu(_))).unwrap_or(Lead::Cpu),
         _ => app.lead(),
     };
@@ -802,6 +808,8 @@ fn footer(buf: &mut Buffer, r: Rect, app: &App, alone: bool) {
     let deep = view && !app.who.path.is_empty();
     let mut keys: Vec<(&str, &str, u8)> = if app.typing {
         vec![("type", "to search", 0), ("Enter", "keep", 0), ("Esc", "clear", 0)]
+    } else if app.focus == Focus::Files {
+        app.files_hints()
     } else if view && app.view.is_some() {
         vec![("← →", "move", 0), ("Enter", "open", 1), ("Esc", if deep { "back" } else { "back to now" }, 0), ("[ ]", "spikes", 2), ("w", if grew { "biggest first" } else { "what grew" }, 3)]
     } else if view {
@@ -820,13 +828,15 @@ fn footer(buf: &mut Buffer, r: Rect, app: &App, alone: bool) {
         vec![("← →", "move", 0), ("[ ]", "spikes", 1), (&numbers, "big block", 3), ("z", "range", 2), ("L", "back to now", 0)]
     } else {
         let mut v = vec![if app.focus == Focus::Overview { (&*numbers, "big block", 1) } else { ("Esc", "main screen", 0) }];
-        if listed {
+        if let Some(what) = app.button_hint() {
+            v.extend([("Enter", what, 0), ("↓", "programs", 2)]);
+        } else if listed {
             v.extend([("Enter", "open", 2), ("/", "search", 1)]);
         }
         if listed && !units {
             v.push(("Tab", "sort", 3));
         }
-        if listed && !app.cfg.read_only {
+        if listed && !app.cfg.read_only && app.files.button.is_none() {
             v.push(("x", "act", 1));
         }
         v.extend([("←", "look back", 4), ("[", "last spike", 5), if app.focus == Focus::Overview { ("Esc", "menu", 0) } else { (":", "menu", 0) }]);
@@ -878,7 +888,7 @@ const KEYS: [&[(&str, &str)]; 2] = [
         ("Esc  :", "menu, with a search"),
         ("m  c  g", "memory, processor, GPU"),
         ("w", "what grew"),
-        ("n  d", "network, disks"),
+        ("n  d", "network, disks and a scan of them"),
         ("o  s  a", "containers, services, alerts"),
         ("C  G", "each thread, each card"),
         ("1 to 9", "choose the big block"),

@@ -1,4 +1,5 @@
 //! What the screen is showing, and how keys and the mouse change it. No drawing here.
+use super::files::Files;
 use super::theme::Theme;
 use super::tour::Step;
 use super::who::{self, Then, Who};
@@ -10,6 +11,7 @@ use crate::config::Config;
 use crate::group::{self, Group};
 use crate::history::{Minute, Reader};
 use crate::model::*;
+use crate::scan::{Node, Progress};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::Rect;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -31,6 +33,8 @@ pub enum Focus {
     Gpu,
     Network,
     Disk,
+    /// A scan of what takes up the space.
+    Files,
     Containers,
     Services,
     Alerts,
@@ -116,6 +120,7 @@ pub enum Key {
     Container(Arc<str>),
     Service(Arc<str>, bool),
     Piece(String),
+    File(usize),
 }
 
 #[derive(Clone, Debug)]
@@ -128,6 +133,8 @@ pub enum Row {
     Service(usize),
     /// Position in the lines of the view that says who uses what.
     Piece(usize),
+    /// Position in the opened folder.
+    File(usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -136,6 +143,8 @@ pub enum Hit {
     Sort(Sort),
     Focus(Focus),
     Block(Lead),
+    /// A button that starts or opens a scan.
+    Place(usize),
     Timeline { from: i64, to: i64, x: u16, w: u16 },
     /// Inside an open window, and one of the lines in it.
     Window,
@@ -184,6 +193,10 @@ pub enum Msg {
     Done(Result<String, String>),
     /// What was found out about the process that details were asked for.
     Facts((u32, u64), Facts),
+    /// A scan has ended. Without a result when it was stopped.
+    Scanned(Arc<Progress>, Option<Node>),
+    /// Only draws again.
+    Tick,
 }
 
 /// Timeline lengths, in minutes.
@@ -219,6 +232,7 @@ pub struct App {
     folded: HashSet<(u32, u64)>,
     pub groups: Vec<Group>,
     pub who: Who,
+    pub files: Files,
     /// Earlier readings that were looked up, by how many minutes back and from which minute.
     pub found: Vec<(i64, i64, Option<Then>)>,
     pub rows: Vec<Row>,
@@ -272,6 +286,7 @@ impl App {
             folded: HashSet::new(),
             groups: Vec::new(),
             who: Who::default(),
+            files: Files::default(),
             found: Vec::new(),
             rows: Vec::new(),
             sel: 0,
@@ -298,7 +313,8 @@ impl App {
             }
             Msg::Input(crossterm::event::Event::Key(k)) if k.kind != crossterm::event::KeyEventKind::Release => self.on_key(k),
             Msg::Input(crossterm::event::Event::Mouse(m)) => self.on_mouse(m),
-            Msg::Input(_) => {}
+            Msg::Input(_) | Msg::Tick => {}
+            Msg::Scanned(p, n) => self.scanned(&p, n),
             Msg::Done(Ok(s)) => self.say(s, false),
             Msg::Done(Err(s)) => self.say(s, true),
             Msg::Facts(id, f) => {
@@ -612,6 +628,7 @@ impl App {
                 }).map(Row::Service));
             }
             Focus::Alerts | Focus::Network => {}
+            Focus::Files => self.file_rows(&mut rows),
             f if who::is_view(f) => self.who_rows(&mut rows),
             _ => self.process_rows(&snap, &mut rows),
         }
@@ -720,10 +737,12 @@ impl App {
             Row::Container(i) => Key::Container(s.containers.get(*i)?.id.clone()),
             Row::Service(i) => s.services.get(*i).map(|v| Key::Service(v.name.clone(), v.user))?,
             Row::Piece(i) => Key::Piece(self.who.lines.get(*i)?.key.clone()),
+            Row::File(i) => Key::File(*i),
         })
     }
 
     pub fn select(&mut self, i: usize) {
+        self.files.button = None;
         self.sel = i.min(self.rows.len().saturating_sub(1));
         self.key = self.rows.get(self.sel).and_then(|r| self.key_of(r));
         self.keep_visible();
@@ -764,6 +783,7 @@ impl App {
         };
         (self.sort, self.reverse) = sort.map_or(self.overview_sort, |s| (s, false));
         self.focus = f;
+        self.files.button = (f == Focus::Disk).then_some(0);
         self.who.path.clear();
         self.who.grew = false;
         self.filter.clear();
@@ -804,6 +824,7 @@ impl App {
             }
             Some(Row::Proc { .. }) => self.open_details(false),
             Some(Row::Piece(_)) => self.open_piece(),
+            Some(Row::File(_)) => self.open_file(),
             Some(Row::Container(_) | Row::Service(_)) => self.open_menu(),
             None => {}
         }
@@ -823,7 +844,7 @@ impl App {
                 Some(p) => Target::Procs(p.name.to_string(), p.at.iter().map(|m| s.procs[*m].clone()).collect()),
                 None => return self.say("There is no program to act on here", false),
             },
-            None => return,
+            Some(Row::File(_)) | None => return,
         };
         self.offer(target);
     }
@@ -896,6 +917,9 @@ impl App {
                 _ => {}
             }
             return self.to_top();
+        }
+        if self.files_key(k.code) {
+            return;
         }
         let view = who::is_view(self.focus);
         let big = if k.modifiers.contains(KeyModifiers::SHIFT) { 10 } else { 1 };
@@ -1064,6 +1088,7 @@ impl App {
             }
             (MouseEventKind::Down(MouseButton::Left), Some(Hit::Sort(s))) => self.set_sort(s),
             (MouseEventKind::Down(MouseButton::Left), Some(Hit::Focus(f))) => self.set_focus(f),
+            (MouseEventKind::Down(MouseButton::Left), Some(Hit::Place(i))) => self.press_button(i),
             // Clicking the big block opens it.
             (MouseEventKind::Down(MouseButton::Left), Some(Hit::Block(l))) => {
                 if l == self.lead() { self.set_focus(l.focus()) } else { self.set_lead(l) }

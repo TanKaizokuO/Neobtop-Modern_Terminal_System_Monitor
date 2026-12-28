@@ -778,3 +778,124 @@ fn the_tour_is_in_the_menu() {
     a.on_key(KeyCode::Right.into());
     assert_eq!(a.tour, Some(Step::Menu));
 }
+
+/// Opens the disk screen of the demo and starts the scan of the button that is chosen.
+fn scanned(keys: &str) -> App {
+    let (mut a, rx) = app();
+    a.demo = true;
+    // An alert would take the place of the keys at the bottom.
+    a.msg = None;
+    press(&mut a, keys);
+    press(&mut a, "\n");
+    let s = screen(&mut a, 120, 40);
+    assert!(s.contains("scanning") && s.contains("Esc stop the scan"), "{s}");
+    a.handle(rx.try_recv().unwrap());
+    a
+}
+
+#[test]
+fn the_disk_screen_offers_a_scan() {
+    let (mut a, _rx) = app();
+    a.demo = true;
+    // An alert would take the place of the keys at the bottom.
+    a.msg = None;
+    press(&mut a, "d");
+    for (w, h) in [(50, 12), (80, 24), (120, 40), (250, 80)] {
+        let s = screen(&mut a, w, h);
+        assert!(s.contains("Scan demo") && s.contains("Enter start the scan"), "{w}×{h}\n{s}");
+    }
+    assert!(screen(&mut a, 120, 40).contains("Start a scan to find out"));
+    // The list is below the buttons, and nothing in it is chosen before that.
+    press(&mut a, "x");
+    assert!(a.popup.is_none());
+    press(&mut a, "~~~");
+    assert_eq!((a.files.button, a.sel), (None, 0));
+    press(&mut a, "x");
+    assert!(a.popup.is_some());
+    press(&mut a, "\x1bk");
+    assert_eq!(a.files.button, Some(2));
+}
+
+#[test]
+fn a_scan_opens_folder_by_folder_with_the_largest_first() {
+    let mut a = scanned("d");
+    // First only the folder that was scanned.
+    assert_eq!(a.rows.len(), 1);
+    let s = screen(&mut a, 120, 40);
+    assert!(s.contains("▸ demo") && s.contains("100.0%"), "{s}");
+    press(&mut a, "\n");
+    let order = |s: &str, names: &[&str]| {
+        let at: Vec<usize> = names.iter().map(|n| s.find(&format!("▸ {n}")).unwrap_or_else(|| panic!("no {n}\n{s}"))).collect();
+        assert!(at.is_sorted(), "{names:?}\n{s}");
+    };
+    order(&screen(&mut a, 120, 40), &["models", "Videos", "Code", ".cache", "Pictures", "Desktop"]);
+    press(&mut a, "~~\n");
+    let s = screen(&mut a, 120, 40);
+    order(&s, &["website", "agents", "api", "infra", "notes"]);
+    assert!(s.contains("Storage › demo › Code"), "{s}");
+    // New readings don't move anything.
+    press(&mut a, "~");
+    a.take(demo::snapshot(NOW + 1000));
+    assert_eq!((a.rows.len(), a.sel), (5, 1));
+    // Back up, with the folder that was open still chosen.
+    press(&mut a, "\x1b");
+    assert_eq!(a.sel, 2);
+    press(&mut a, "/pic");
+    assert_eq!(a.rows.len(), 1);
+    press(&mut a, "\x1b\x1b\x1b");
+    assert_eq!((a.focus, a.files.button), (Focus::Disk, Some(0)));
+    // The result stays, and is opened instead of scanned again.
+    let s = screen(&mut a, 120, 40);
+    assert!(s.contains("Open demo") && s.contains("scanned at") && s.contains("Scan /models"), "{s}");
+    press(&mut a, "\n");
+    assert_eq!((a.focus, a.rows.len()), (Focus::Files, 1));
+}
+
+#[test]
+fn a_scan_can_be_left_stopped_and_repeated() {
+    let (mut a, rx) = app();
+    a.demo = true;
+    press(&mut a, "d\n");
+    let first = rx.try_recv().unwrap();
+    press(&mut a, "\x1b");
+    assert_eq!(a.focus, Focus::Disk);
+    // What the stopped one still says is ignored.
+    a.handle(first);
+    assert!(screen(&mut a, 120, 40).contains("Scan demo"));
+    // Left running, it says when it is ready.
+    press(&mut a, "\nd~\n");
+    assert!(a.msg.as_ref().unwrap().0.contains("One scan runs at a time"));
+    a.handle(rx.try_recv().unwrap());
+    assert!(a.msg.as_ref().unwrap().0.contains("has been scanned"));
+    press(&mut a, "d");
+    press(&mut a, "d\n\nr");
+    assert!(screen(&mut a, 120, 40).contains("scanning demo"));
+    // Stopping a second scan leaves the first result.
+    press(&mut a, "\x1b");
+    assert!(screen(&mut a, 120, 40).contains("▸ models"));
+}
+
+#[test]
+fn scans_draw_at_every_size_and_work_with_the_mouse() {
+    let mut a = scanned("d~");
+    for keys in ["", "\n", "\n", "~~~", "/x", "\x1b", "xivpzZL[] \t", "\x1b", "\n\n\n\n"] {
+        press(&mut a, keys);
+        for (w, h) in [(20, 5), (50, 12), (51, 13), (64, 16), (80, 24), (99, 25), (120, 40), (250, 80)] {
+            screen(&mut a, w, h);
+        }
+    }
+    let (mut a, rx) = app();
+    a.demo = true;
+    press(&mut a, "d");
+    let (x, y) = find(&screen(&mut a, 120, 40), "Scan demo");
+    click(&mut a, x, y);
+    a.handle(rx.try_recv().unwrap());
+    press(&mut a, "\n");
+    let s = screen(&mut a, 120, 40);
+    // The first click chooses a folder and the second opens it.
+    let (x, y) = find(&s, "▸ Code");
+    click(&mut a, x, y);
+    assert_eq!(a.sel, 2);
+    click(&mut a, x, y);
+    assert!(screen(&mut a, 120, 40).contains("▸ website"));
+}

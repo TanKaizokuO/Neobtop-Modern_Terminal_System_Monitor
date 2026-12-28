@@ -15,6 +15,7 @@ neotop is an independent project inspired by [btop++](https://github.com/aristoc
 - **Read it from across the room.** The main screen is one big block and a few small ones: each GPU, the processor, memory and the fullest disk. Every block fills to its current level like a tank, with the last few minutes as a fainter shape behind it. Memory and disks turn red at 90%. Press `1` to `9`, or click a block, to make it the big one; the list and timeline follow.
 - **See what is using it.** Press `m` for memory, `c` for the processor or `g` for the GPU. Each app is a block as large as its share, with a list below that says where it goes, such as "8 web pages hold 2.5 GB". Helpers count towards the app that started them. Press `Enter` to open an app and see its parts.
 - **See what grew.** Press `w` to compare memory now with an hour ago, app by app.
+- **See what fills the disk.** Press `d` and choose Scan for your home folder or a whole disk. The scan lists its folders with the largest first, each with its share, number of items and last change. Press `Enter` to open a folder and `Esc` to go back up. It only looks; nothing is changed or deleted.
 - **GPU per app.** GPU use and GPU memory are columns in the process list, next to CPU and memory, coloured by the card each app runs on. NVIDIA, AMD and Intel need no special build options, though only Intel has been tried on real hardware.
 - **Look back in time.** neotop saves what it sees. Press `←` to go back, or `[` to jump to the last spike, and the whole screen shows that moment, including the processes.
 - **Grouped by app.** One line for a browser and its 20 processes, with what each one is. Press `Enter` to open it.
@@ -100,7 +101,7 @@ Press `Esc` for a menu you can search, or `?` for all keys. The main ones:
 | `1` to `9` | choose the big block; click it to open it |
 | `m` `c` `g` | see which apps use the memory, processor or GPU |
 | `w` | see whose memory grew |
-| `n` `d` | open network or disks |
+| `n` `d` | open network or disks; the disk screen can scan what takes up the space |
 | `C` `G` | show every processor thread, or every graphics card |
 | `o` `s` `a` | open containers, services or alerts |
 | `Enter` | open a group, or show a process's details |

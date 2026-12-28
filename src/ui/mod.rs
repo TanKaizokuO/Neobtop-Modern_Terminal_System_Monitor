@@ -2,6 +2,7 @@
 pub mod app;
 mod demo;
 mod draw;
+mod files;
 mod graph;
 pub mod theme;
 mod tour;

@@ -361,24 +361,24 @@ fn span_name(minutes: i64) -> String {
 // ---- drawing ----
 
 /// A picture in half characters: two colours above each other in every cell.
-struct Halves {
+pub struct Halves {
     w: usize,
     v: Vec<Color>,
 }
 
 impl Halves {
-    fn new(w: u16, rows: u16) -> Halves {
+    pub fn new(w: u16, rows: u16) -> Halves {
         Halves { w: w as usize, v: vec![Color::Reset; w as usize * rows as usize * 2] }
     }
 
-    fn set(&mut self, x: usize, y: usize, c: Color) {
+    pub fn set(&mut self, x: usize, y: usize, c: Color) {
         if x < self.w
             && let Some(p) = self.v.get_mut(y * self.w + x) {
                 *p = c;
             }
     }
 
-    fn paint(&self, buf: &mut Buffer, x: u16, y: u16, ground: Color) {
+    pub fn paint(&self, buf: &mut Buffer, x: u16, y: u16, ground: Color) {
         for (i, pair) in self.v.chunks(self.w * 2).enumerate() {
             for c in 0..self.w {
                 let of = |v: Color| if v == Color::Reset { ground } else { v };
@@ -436,16 +436,16 @@ fn cut(sizes: &[f64], mut w: f64, mut h: f64) -> Vec<[f64; 4]> {
     out
 }
 
-struct Tile {
-    line: usize,
-    size: f64,
-    name: String,
-    count: usize,
-    chosen: bool,
-    system: bool,
+pub struct Tile {
+    pub line: usize,
+    pub size: f64,
+    pub name: String,
+    pub count: usize,
+    pub chosen: bool,
+    pub system: bool,
     /// How many apps share it, when it stands for more than one.
-    shared: usize,
-    color: Color,
+    pub shared: usize,
+    pub color: Color,
 }
 
 /// One tile's place: columns, half rows, and the room for text.
@@ -470,16 +470,19 @@ fn place(t: [f64; 4], w: usize, rows: usize) -> Place {
 /// Height of half a character compared with its width.
 const ASPECT: f64 = 1.05;
 
-fn wide(s: &str) -> usize {
-    s.chars().count()
+/// Columns on the screen. Some characters take two.
+pub fn wide(s: &str) -> usize {
+    ratatui::text::Span::raw(s).width()
 }
 
-struct Look {
-    fig: Fig,
-    grew: bool,
-    small: bool,
-    text: Color,
-    fill: Color,
+pub struct Look {
+    pub fig: Fig,
+    pub grew: bool,
+    pub small: bool,
+    /// Shows blocks too narrow for their whole name as well.
+    pub loose: bool,
+    pub text: Color,
+    pub fill: Color,
 }
 
 impl Look {
@@ -492,7 +495,7 @@ fn map(buf: &mut Buffer, a: Rect, app: &mut App, look: &Look) {
     let t = app.theme;
     let who = &app.who;
     let selected = who.lines.get(app.sel).map(|l| if l.level == 1 { l.at[..l.at.len() - 1].to_vec() } else { l.at.clone() });
-    let mut tops: Vec<Tile> = who
+    let tops: Vec<Tile> = who
         .lines
         .iter()
         .enumerate()
@@ -503,6 +506,15 @@ fn map(buf: &mut Buffer, a: Rect, app: &mut App, look: &Look) {
             Some(Tile { line: i, size: l.value, name: p.name.to_string(), count: if p.system { 1 } else { p.at.len() }, chosen: selected.as_ref() == Some(&l.at), system: p.system, shared: 0, color })
         })
         .collect();
+    tiles(buf, a, app, look, tops);
+}
+
+/// More blocks than this never fit with their names.
+const MOST: usize = 60;
+
+/// Draws blocks as large as their share, the largest first.
+pub fn tiles(buf: &mut Buffer, a: Rect, app: &mut App, look: &Look, mut tops: Vec<Tile>) {
+    let t = app.theme;
     tops.sort_by(|a, b| b.size.total_cmp(&a.size));
     if tops.is_empty() || a.height == 0 {
         return;
@@ -513,6 +525,7 @@ fn map(buf: &mut Buffer, a: Rect, app: &mut App, look: &Look) {
         let size = look.amount(b.size);
         match p.rows {
             0 => false,
+            _ if look.loose => p.width >= 4,
             // A narrow block for the rest can say "+4" instead.
             _ if b.shared > 0 && p.width > 2 && p.width < wide(&b.name) => true,
             1 => wide(&b.name) + 1 + wide(&size) <= p.width,
@@ -521,7 +534,7 @@ fn map(buf: &mut Buffer, a: Rect, app: &mut App, look: &Look) {
     };
     // As many blocks as can each carry their name; the others share one.
     let mut tiles = Vec::new();
-    for n in (1..=tops.len()).rev() {
+    for n in (1..=tops.len().min(MOST)).rev() {
         let few = &tops[n..];
         if few.len() == 1 {
             continue;
@@ -567,18 +580,18 @@ fn map(buf: &mut Buffer, a: Rect, app: &mut App, look: &Look) {
         let style = Style::new().fg(ink).bg(bg);
         if p.rows == 1 {
             let both = format!("{} {size}", b.name);
-            words.push((x, y, if wide(&both) <= p.width { both } else { name }, style.add_modifier(Modifier::BOLD)));
+            words.push((x, y, p.width, if wide(&both) <= p.width { both } else { name }, style.add_modifier(Modifier::BOLD)));
         } else {
             let y = y + u16::from(p.rows > 3);
-            words.push((x, y, name, style.add_modifier(Modifier::BOLD)));
+            words.push((x, y, p.width, name, style.add_modifier(Modifier::BOLD)));
             if wide(&size) <= p.width {
-                words.push((x, y + 1, size, style));
+                words.push((x, y + 1, p.width, size, style));
             }
         }
     }
     px.paint(buf, a.x, a.y, t.ground);
-    for (x, y, s, st) in words {
-        buf.set_string(x, y, s, st);
+    for (x, y, w, s, st) in words {
+        buf.set_stringn(x, y, s, w, st);
     }
 }
 
@@ -881,7 +894,7 @@ pub fn draw(buf: &mut Buffer, area: Rect, list_end: u16, app: &mut App) {
         Focus::Gpu => (t.gpu, t.fill.gpus[0]),
         _ => (t.mem, t.fill.mem),
     };
-    let look = Look { fig: app.fig(), grew: app.who.grew && app.focus == Focus::Memory, small, text, fill };
+    let look = Look { fig: app.fig(), grew: app.who.grew && app.focus == Focus::Memory, small, loose: false, text, fill };
     let edge = if area.width >= 140 { 3 } else { 2 };
     let a = Rect { x: area.x + edge, width: area.width - edge * 2, ..area };
     let y = area.y + u16::from(!small);
