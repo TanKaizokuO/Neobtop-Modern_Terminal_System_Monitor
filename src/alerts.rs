@@ -24,7 +24,7 @@ pub fn check_metric(m: &str) -> Result<()> {
     if METRICS.iter().any(|(n, _)| *n == m) {
         return Ok(());
     }
-    bail!("unknown metric {m:?}; run `neobtop config --metrics` for the list")
+    bail!("unknown metric {m:?}; run `neotop config --metrics` for the list")
 }
 
 /// A figure with the unit its metric is measured in.
@@ -217,7 +217,7 @@ fn desktop(e: &Event) {
         c
     } else {
         let mut c = Command::new("notify-send");
-        c.args(["--app-name=neobtop", "--", &title, &e.text]);
+        c.args(["--app-name=neotop", "--", &title, &e.text]);
         c
     };
     c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().ok();

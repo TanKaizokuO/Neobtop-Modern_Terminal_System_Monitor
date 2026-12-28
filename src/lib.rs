@@ -1,4 +1,4 @@
-//! neobtop: a system monitor with first-class GPUs, history, containers and alerts.
+//! neotop: a system monitor with first-class GPUs, history, containers and alerts.
 pub mod actions;
 pub mod alerts;
 pub mod collect;

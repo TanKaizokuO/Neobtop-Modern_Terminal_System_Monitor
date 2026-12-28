@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
-use neobtop::{alerts, collect::Collector, config, export, history, recorder, ui, util};
+use neotop::{alerts, collect::Collector, config, export, history, recorder, ui, util};
 use std::io::Write;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -96,7 +96,7 @@ fn main() -> Result<()> {
             RecorderCmd::Disable => recorder::disable(),
             RecorderCmd::Run => recorder::run(&cfg),
             RecorderCmd::Status => {
-                println!("{}", if recorder::is_enabled() { "The recorder is on." } else { "The recorder is off. Turn it on with: neobtop recorder enable" });
+                println!("{}", if recorder::is_enabled() { "The recorder is on." } else { "The recorder is off. Turn it on with: neotop recorder enable" });
                 Ok(())
             }
         },
@@ -122,7 +122,7 @@ fn main() -> Result<()> {
                     println!("{n:18} {d}");
                 }
             } else if let Some(p) = config::path() {
-                println!("{}{}", p.display(), if p.exists() { "" } else { "  (not created yet; `neobtop config --example` prints a starting point)" });
+                println!("{}{}", p.display(), if p.exists() { "" } else { "  (not created yet; `neotop config --example` prints a starting point)" });
             }
             Ok(())
         }

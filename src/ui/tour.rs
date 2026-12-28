@@ -151,7 +151,7 @@ impl App {
     fn travel(&mut self, go: impl Fn(&mut App)) {
         self.tour = None;
         go(self);
-        // There can be a pause in the recordings just before neobtop was opened.
+        // There can be a pause in the recordings just before neotop was opened.
         if self.view.is_some() && self.shown.is_blank() {
             self.msg = None;
             if let Some(t) = self.ring.front().map(|s| s.ts) {
@@ -190,7 +190,7 @@ impl App {
         let two = |a: &str, b: &str| [a.to_string(), b.to_string()];
         let key = self.asked(step).1;
         match step {
-            Step::Welcome => Card { title: "Welcome to neobtop", number: 0, body: two("This is your computer right now. Learn the main keys in six", "short steps. Nothing on your computer is changed."), act: ("", "start".into()) },
+            Step::Welcome => Card { title: "Welcome to neotop", number: 0, body: two("This is your computer right now. Learn the main keys in six", "short steps. Nothing on your computer is changed."), act: ("", "start".into()) },
             Step::Blocks => Card { title: "The blocks", number: 1, body: two("Each block fills up as that part gets busier. Memory and", "disks turn red when they are nearly full."), act: ("Press", format!("to make block {key} the big one")) },
             Step::List => Card { title: "The list", number: 2, body: two("One line for each app, with all its processes added together.", "▸ marks an app you can open."), act: ("Press", "to see who holds the memory".into()) },
             Step::Memory => {
@@ -209,7 +209,7 @@ impl App {
                     1 => "a day".into(),
                     n => format!("{n} days"),
                 };
-                let first = if saved { format!("neobtop saves what it sees, for up to {days}. The whole") } else { "neobtop remembers the last minutes while it's open. The whole".into() };
+                let first = if saved { format!("neotop saves what it sees, for up to {days}. The whole") } else { "neotop remembers the last minutes while it's open. The whole".into() };
                 Card { title: "Looking back", number: 5, body: [first, "screen can show an earlier moment, with the apps of then.".into()], act: ("Press", "to go back".into()) }
             }
             Step::Past => {

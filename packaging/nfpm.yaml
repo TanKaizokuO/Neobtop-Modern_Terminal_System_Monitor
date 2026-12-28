@@ -1,6 +1,6 @@
 # Builds the .deb, .rpm and Arch packages. Run from the repository's root with
 # VERSION, ARCH (amd64 or arm64) and BIN (path to the built program) set.
-name: neobtop
+name: neotop
 version: ${VERSION}
 arch: ${ARCH}
 platform: linux
@@ -8,16 +8,16 @@ section: utils
 priority: optional
 maintainer: TanKaizokuO <TanKaizokuO@users.noreply.github.com>
 description: System monitor with GPU use per app, history you can replay, and containers and services
-homepage: https://github.com/TanKaizokuO/Neobtop-Modern_Terminal_System_Monitor
+homepage: https://github.com/TanKaizokuO/Neotop-Modern_Terminal_System_Monitor
 license: Apache-2.0
 contents:
   - src: ${BIN}
-    dst: /usr/bin/neobtop
+    dst: /usr/bin/neotop
     expand: true
     file_info:
       mode: 0755
   - src: LICENSE
-    dst: /usr/share/doc/neobtop/LICENSE
+    dst: /usr/share/doc/neotop/LICENSE
     file_info:
       mode: 0644
 overrides:

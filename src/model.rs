@@ -1,4 +1,4 @@
-//! Everything neobtop knows about a machine at one moment.
+//! Everything neotop knows about a machine at one moment.
 //! The screen, history, JSON, Prometheus and alerts all read these types.
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;

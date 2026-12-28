@@ -76,7 +76,7 @@ pub fn process(p: &Proc, a: ProcAction) -> Result<()> {
         bail!("the system needs this process");
     }
     if p.pid == std::process::id() {
-        bail!("that is neobtop itself; press q to quit");
+        bail!("that is neotop itself; press q to quit");
     }
     // The system reuses process numbers, so a number alone could name a newcomer.
     let mut sys = sysinfo::System::new()?;
@@ -87,7 +87,7 @@ pub fn process(p: &Proc, a: ProcAction) -> Result<()> {
         _ => bail!("{} (pid {}) has already ended", p.name, p.pid),
     }
     imp::process(p.pid, a).map_err(|e| match e.kind() {
-        std::io::ErrorKind::PermissionDenied => anyhow::anyhow!("{} (pid {}) needs admin rights; run neobtop with sudo to do this", p.name, p.pid),
+        std::io::ErrorKind::PermissionDenied => anyhow::anyhow!("{} (pid {}) needs admin rights; run neotop with sudo to do this", p.name, p.pid),
         _ => anyhow::anyhow!("{} (pid {}): {e}", p.name, p.pid),
     })
 }

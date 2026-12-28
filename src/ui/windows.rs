@@ -257,7 +257,7 @@ const fn opt(group: &'static str, name: &'static str, key: &'static str, choices
 }
 
 pub const OPTS: [Opt; 12] = [
-    opt("Start", "First screen", "start", &[("Main screen", S("main")), ("Memory", S("memory")), ("What grew", S("grew")), ("Processor", S("processor")), ("GPU", S("gpu"))], "What you see when neobtop opens."),
+    opt("Start", "First screen", "start", &[("Main screen", S("main")), ("Memory", S("memory")), ("What grew", S("grew")), ("Processor", S("processor")), ("GPU", S("gpu"))], "What you see when neotop opens."),
     opt("", "Big block", "big_block", &[("Automatic", S("auto")), ("Processor", S("processor")), ("Memory", S("memory")), ("Disk", S("disk"))], "Automatic is the busiest card with its own memory, or the processor."),
     opt("Look", "Colours", "theme", &[("Automatic", S("auto")), ("Dark", S("dark")), ("Light", S("light")), ("Terminal's own", S("terminal"))], "Automatic is dark, or the terminal's own if it can't show more."),
     opt("", "Temperature", "temperature", &[("°C", S("c")), ("°F", S("f"))], "How temperatures are written. Alert limits stay in °C."),
@@ -327,7 +327,7 @@ impl App {
     pub fn change(&mut self, at: usize, step: isize) {
         let o = &OPTS[at];
         if o.key == "read_only" && self.cfg.locked {
-            return self.say("Read-only was chosen when neobtop was started", false);
+            return self.say("Read-only was chosen when neotop was started", false);
         }
         let n = o.choices.len() as isize;
         let next = match self.choice(o) {

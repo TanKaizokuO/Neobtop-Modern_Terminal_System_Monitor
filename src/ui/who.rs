@@ -777,7 +777,7 @@ fn list(buf: &mut Buffer, a: Rect, app: &mut App, look: &Look) {
     if app.who.lines.is_empty() && !s.is_blank() {
         let why = match look.fig {
             _ if filter => "Nothing matches. Esc clears the search.",
-            _ if look.grew && app.who.then.is_none() => "neobtop needs a few minutes of recordings to compare with.",
+            _ if look.grew && app.who.then.is_none() => "neotop needs a few minutes of recordings to compare with.",
             _ if look.grew => "Nothing grew or shrank by more than 20 MB.",
             Fig::Vram | Fig::Gpu => "No program is using the GPU.",
             _ => "No programs found.",

@@ -38,7 +38,7 @@ pub fn run(cfg: &Config) -> Result<()> {
         let started = Instant::now();
         let snap = Arc::new(collector.sample());
         if cfg.history.enabled {
-            // A neobtop window may hold the pen; take over once it closes.
+            // A neotop window may hold the pen; take over once it closes.
             if writer.is_none() {
                 writer = history::Writer::open(&dir, &cfg.history)?;
             }
@@ -60,13 +60,13 @@ pub fn run(cfg: &Config) -> Result<()> {
     Ok(())
 }
 
-const LABEL: &str = "io.github.neobtop.recorder";
+const LABEL: &str = "io.github.neotop.recorder";
 
 fn unit_path() -> Result<PathBuf> {
     if cfg!(target_os = "macos") {
         Ok(dirs::home_dir().context("no home folder")?.join("Library/LaunchAgents").join(format!("{LABEL}.plist")))
     } else {
-        Ok(dirs::config_dir().context("no settings folder")?.join("systemd/user/neobtop-recorder.service"))
+        Ok(dirs::config_dir().context("no settings folder")?.join("systemd/user/neotop-recorder.service"))
     }
 }
 
@@ -74,7 +74,7 @@ fn unit_path() -> Result<PathBuf> {
 pub fn systemd_unit(exe: &str) -> String {
     let exe = exe.replace('\\', "\\\\").replace('"', "\\\"").replace('%', "%%");
     format!(
-        "[Unit]\nDescription=neobtop background recorder\n\n[Service]\nExecStart=\"{exe}\" recorder run\nRestart=on-failure\nRestartSec=10\nNice=10\n\n[Install]\nWantedBy=default.target\n"
+        "[Unit]\nDescription=neotop background recorder\n\n[Service]\nExecStart=\"{exe}\" recorder run\nRestart=on-failure\nRestartSec=10\nNice=10\n\n[Install]\nWantedBy=default.target\n"
     )
 }
 
@@ -104,11 +104,11 @@ fn call(cmd: &str, args: &[&str]) -> Result<()> {
 
 pub fn enable() -> Result<()> {
     let exe = std::env::current_exe()?;
-    let exe = exe.to_str().context("neobtop's own path has unusual characters")?;
+    let exe = exe.to_str().context("neotop's own path has unusual characters")?;
     if cfg!(windows) {
         let task = format!("\"{exe}\" recorder run");
-        call("schtasks", &["/Create", "/F", "/SC", "ONLOGON", "/RL", "LIMITED", "/TN", "neobtop recorder", "/TR", &task])?;
-        call("schtasks", &["/Run", "/TN", "neobtop recorder"])?;
+        call("schtasks", &["/Create", "/F", "/SC", "ONLOGON", "/RL", "LIMITED", "/TN", "neotop recorder", "/TR", &task])?;
+        call("schtasks", &["/Run", "/TN", "neotop recorder"])?;
         println!("The recorder is running, and will start each time you log in.");
         return Ok(());
     }
@@ -122,17 +122,17 @@ pub fn enable() -> Result<()> {
     } else {
         std::fs::write(&p, systemd_unit(exe))?;
         call("systemctl", &["--user", "daemon-reload"])?;
-        call("systemctl", &["--user", "enable", "neobtop-recorder.service"])?;
-        call("systemctl", &["--user", "restart", "neobtop-recorder.service"])?;
+        call("systemctl", &["--user", "enable", "neotop-recorder.service"])?;
+        call("systemctl", &["--user", "restart", "neotop-recorder.service"])?;
     }
-    println!("The recorder is running, and will start each time you log in.\nSet up by {}\nTurn it off with: neobtop recorder disable", p.display());
+    println!("The recorder is running, and will start each time you log in.\nSet up by {}\nTurn it off with: neotop recorder disable", p.display());
     Ok(())
 }
 
 pub fn disable() -> Result<()> {
     if cfg!(windows) {
-        call("schtasks", &["/End", "/TN", "neobtop recorder"]).ok();
-        call("schtasks", &["/Delete", "/F", "/TN", "neobtop recorder"])?;
+        call("schtasks", &["/End", "/TN", "neotop recorder"]).ok();
+        call("schtasks", &["/Delete", "/F", "/TN", "neotop recorder"])?;
     } else {
         let p = unit_path()?;
         if !p.exists() {
@@ -142,17 +142,17 @@ pub fn disable() -> Result<()> {
         if cfg!(target_os = "macos") {
             call("launchctl", &["bootout", &format!("gui/{}/{LABEL}", crate::actions::uid())]).ok();
         } else {
-            call("systemctl", &["--user", "disable", "--now", "neobtop-recorder.service"])?;
+            call("systemctl", &["--user", "disable", "--now", "neotop-recorder.service"])?;
         }
         std::fs::remove_file(&p)?;
     }
-    println!("The recorder is off. Saved history was kept; `neobtop history clear` removes it.");
+    println!("The recorder is off. Saved history was kept; `neotop history clear` removes it.");
     Ok(())
 }
 
 pub fn is_enabled() -> bool {
     if cfg!(windows) {
-        return call("schtasks", &["/Query", "/TN", "neobtop recorder"]).is_ok();
+        return call("schtasks", &["/Query", "/TN", "neotop recorder"]).is_ok();
     }
     unit_path().is_ok_and(|p| p.exists())
 }

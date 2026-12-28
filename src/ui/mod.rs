@@ -32,7 +32,7 @@ pub fn run(mut cfg: Config, demo: bool, tour: bool) -> Result<()> {
         cfg.file = None;
         cfg.locked = true;
     }
-    anyhow::ensure!(std::io::stdout().is_terminal(), "the screen needs a terminal; for scripts, use `neobtop json`");
+    anyhow::ensure!(std::io::stdout().is_terminal(), "the screen needs a terminal; for scripts, use `neotop json`");
     let (tx, rx) = channel();
     let dir = config::history_dir().filter(|_| cfg.history.enabled && !demo);
     let mut app = App::new(cfg.clone(), theme::pick(&cfg.theme), dir.as_deref().map(Reader::new), tx.clone());

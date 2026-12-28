@@ -76,7 +76,7 @@ const KNOWN: &[(&[&str], &str)] = &[
     (&["mds", "mds_stores", "mdworker_shared", "SearchIndexer", "tracker-miner-fs-3", "localsearch-3", "baloo_file"], "file search"),
     (&["MsMpEng"], "virus protection"),
     (&["svchost", "services"], "Windows services"),
-    (&["neobtop"], "this monitor"),
+    (&["neotop"], "this monitor"),
 ];
 /// Script names too common to identify an app.
 const GENERIC_SCRIPTS: &[&str] = &[

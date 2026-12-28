@@ -3,8 +3,8 @@ use serde::Deserialize;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-/// Shown by `neobtop config --example`. Every value here is the default.
-pub const EXAMPLE: &str = r##"# neobtop settings. Every line is optional.
+/// Shown by `neotop config --example`. Every value here is the default.
+pub const EXAMPLE: &str = r##"# neotop settings. Every line is optional.
 
 refresh_ms = 1000
 theme = "auto"              # auto, dark, light, or terminal (your terminal's own 16 colours)
@@ -30,7 +30,7 @@ desktop = true
 
 [[alerts.rules]]
 name = "GPU memory nearly full"
-metric = "gpu.memory"       # see `neobtop config --metrics`
+metric = "gpu.memory"       # see `neotop config --metrics`
 above = 95
 for_secs = 30
 
@@ -163,14 +163,14 @@ impl Default for Alerts {
 }
 
 pub fn path() -> Option<PathBuf> {
-    Some(dirs::config_dir()?.join("neobtop").join("config.toml"))
+    Some(dirs::config_dir()?.join("neotop").join("config.toml"))
 }
 
 pub fn history_dir() -> Option<PathBuf> {
-    dirs::state_dir().or_else(dirs::data_local_dir).map(|d| d.join("neobtop").join("history"))
+    dirs::state_dir().or_else(dirs::data_local_dir).map(|d| d.join("neotop").join("history"))
 }
 
-/// True once per user: the first time neobtop is opened.
+/// True once per user: the first time neotop is opened.
 pub fn first_start() -> bool {
     history_dir().and_then(|d| Some(d.parent()?.join("tour-seen"))).is_some_and(|f| claim(&f))
 }
@@ -277,7 +277,7 @@ mod tests {
     #[test]
     fn the_tour_starts_by_itself_only_once() {
         let d = tempfile::tempdir().unwrap();
-        let f = d.path().join("neobtop/tour-seen");
+        let f = d.path().join("neotop/tour-seen");
         assert!(claim(&f) && !claim(&f) && !claim(&f));
         // A folder that can't be made must not bring the tour back every time.
         assert!(!claim(&f.join("below-a-file")));
