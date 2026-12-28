@@ -2,6 +2,7 @@
 //! Lets the GPU screens be seen and tested on a machine without them.
 use crate::collect::inspect::{Facts, Reach};
 use crate::model::*;
+use crate::scan::{Kind, Node};
 use std::sync::atomic::{AtomicI64, Ordering};
 
 /// When the demo was opened. What happened before is told relative to it.
@@ -202,5 +203,39 @@ pub fn snapshot(ts: i64) -> Snapshot {
             Service { name: "backup.service".into(), description: "Nightly backup".into(), state: "failed".into(), failed: true, ..Default::default() },
             Service { name: "docker.service".into(), description: "Docker".into(), state: "running".into(), running: true, cpu: 0.2, mem: 90 << 20, ..Default::default() },
         ],
+    }
+}
+
+/// A made-up scan.
+pub fn folders(name: &str) -> Node {
+    fn folder(name: &str, kids: Vec<Node>) -> Node {
+        let mut n = Node { name: name.into(), kids, ..Default::default() };
+        n.close();
+        n
+    }
+    // Its size in GB, how many files it has, and the days since it changed.
+    fn full(name: &str, size: f32, items: u64, days: i64) -> Node {
+        let modified = crate::util::now_ms() / 1000 - days * 86_400;
+        let part = |name: &str, kind, share: f32, items| Node { name: name.into(), kind, size: (size * share * 1e9 * 1.0737) as u64, items, modified, ..Default::default() };
+        let kids = vec![folder("data", vec![part("", Kind::Small, 0.55, items / 2)]), part("archive.tar", Kind::File, 0.3, 0), part("", Kind::Small, 0.15, items - items / 2)];
+        folder(name, kids)
+    }
+    let home = |name: &str| {
+        folder(name, vec![
+            folder("models", vec![full("llama-3.3-70b", 141.0, 42, 12), full("qwen-finetune", 88.0, 310, 0), full("embeddings", 9.0, 28, 40)]),
+            folder("Code", vec![full("website", 34.0, 184_200, 0), full("agents", 21.0, 96_400, 0), full("api", 12.0, 71_800, 1), full("infra", 3.0, 8_100, 9), full("notes", 0.4, 2_300, 2)]),
+            full("Videos", 118.0, 214, 65),
+            folder(".cache", vec![full("huggingface", 46.0, 1_900, 3), full("pip", 11.0, 24_600, 20), full("chrome", 2.4, 18_300, 0)]),
+            full("Pictures", 37.0, 9_400, 31),
+            full(".local", 16.0, 88_000, 0),
+            full("Downloads", 14.0, 380, 5),
+            full("Documents", 4.2, 2_950, 1),
+            full("Desktop", 0.1, 12, 200),
+        ])
+    };
+    match name {
+        "/" => folder(name, vec![folder("home", vec![home("demo")]), folder("var", vec![full("lib", 650.0, 412_000, 0), full("log", 6.0, 840, 0)]), full("usr", 38.0, 398_000, 4), full("opt", 17.0, 22_000, 90), full("etc", 0.02, 2_400, 4)]),
+        "/models" => folder(name, vec![full("deepseek-r1", 1340.0, 164, 80), full("llama-3.1-405b", 1510.0, 196, 140), full("datasets", 1050.0, 61_000, 6)]),
+        _ => home(name),
     }
 }

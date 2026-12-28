@@ -107,7 +107,7 @@ impl App {
             e("GPU", "who uses it", "g", Go::View(Focus::Gpu)),
             e("What grew", "memory now and before", "w", Go::Grew),
             e("Network", "traffic of each connection", "n", Go::View(Focus::Network)),
-            e("Disks", "space, reading and writing", "d", Go::View(Focus::Disk)),
+            e("Disks", "free space, and a scan of what fills it", "d", Go::View(Focus::Disk)),
             e("Containers", "start, stop and watch them", "o", Go::View(Focus::Containers)),
             e("Services", "what runs in the background", "s", Go::View(Focus::Services)),
             e("Alerts", "limits, and what passed them", "a", Go::View(Focus::Alerts)),

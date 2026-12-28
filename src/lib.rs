@@ -11,5 +11,6 @@ pub mod mask;
 pub mod model;
 pub mod pieces;
 pub mod recorder;
+pub mod scan;
 pub mod ui;
 pub mod util;
