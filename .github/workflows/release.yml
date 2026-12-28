@@ -32,27 +32,27 @@ jobs:
           export PATH="$venvs/cargo-zigbuild/bin:$PATH"
           cargo zigbuild --locked --release --target "$target.2.28"
           mkdir dist stage
-          cp "target/$target/release/neobtop" LICENSE stage/
+          cp "target/$target/release/neotop" LICENSE stage/
       - name: Package
         env:
           ARCH: ${{ matrix.arch }}
-          NAME: neobtop-linux-${{ matrix.name }}
+          NAME: neotop-linux-${{ matrix.name }}
         run: |
           VERSION=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
-          tar -C stage -czf "dist/$NAME.tar.gz" neobtop LICENSE
+          tar -C stage -czf "dist/$NAME.tar.gz" neotop LICENSE
           for kind in deb:deb rpm:rpm archlinux:pkg.tar.zst; do
             docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/w" -w /w \
-              -e VERSION="$VERSION" -e ARCH -e BIN=stage/neobtop "$NFPM_IMAGE" \
+              -e VERSION="$VERSION" -e ARCH -e BIN=stage/neotop "$NFPM_IMAGE" \
               package -f packaging/nfpm.yaml -p "${kind%%:*}" -t "dist/$NAME.${kind#*:}"
           done
       - name: Install each package on a clean system
         env:
-          NAME: neobtop-linux-${{ matrix.name }}
+          NAME: neotop-linux-${{ matrix.name }}
         run: |
-          try() { docker run --rm -v "$PWD/dist:/d:ro" "$1" sh -ec "$2; neobtop --version; neobtop json > /tmp/out; head -c 200 /tmp/out"; echo; }
+          try() { docker run --rm -v "$PWD/dist:/d:ro" "$1" sh -ec "$2; neotop --version; neotop json > /tmp/out; head -c 200 /tmp/out"; echo; }
           try debian:11 "apt-get update -qq; apt-get install -y -qq /d/$NAME.deb"
           try almalinux:8 "dnf install -y -q /d/$NAME.rpm"
-          try debian:11 "tar -xzf /d/$NAME.tar.gz -C /usr/local/bin neobtop"
+          try debian:11 "tar -xzf /d/$NAME.tar.gz -C /usr/local/bin neotop"
           if [ "$(uname -m)" = x86_64 ]; then try archlinux:latest "pacman -U --noconfirm /d/$NAME.pkg.tar.zst"; fi
       - uses: actions/upload-artifact@v7
         with: { name: "linux-${{ matrix.name }}", path: dist/, if-no-files-found: error }
@@ -66,21 +66,21 @@ jobs:
         run: |
           cargo build --locked --release --target aarch64-apple-darwin --target x86_64-apple-darwin
           mkdir -p dist stage root/usr/local/bin
-          lipo -create -output stage/neobtop target/{aarch64,x86_64}-apple-darwin/release/neobtop
-          codesign --force --sign - stage/neobtop
+          lipo -create -output stage/neotop target/{aarch64,x86_64}-apple-darwin/release/neotop
+          codesign --force --sign - stage/neotop
           cp LICENSE stage/
       - name: Package
         run: |
           VERSION=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
-          tar -C stage -czf dist/neobtop-macos.tar.gz neobtop LICENSE
-          cp stage/neobtop root/usr/local/bin/
-          pkgbuild --root root --identifier io.github.neobtop --version "$VERSION" --install-location / dist/neobtop-macos.pkg
+          tar -C stage -czf dist/neotop-macos.tar.gz neotop LICENSE
+          cp stage/neotop root/usr/local/bin/
+          pkgbuild --root root --identifier io.github.neotop --version "$VERSION" --install-location / dist/neotop-macos.pkg
       - name: Install it
         run: |
-          sudo installer -pkg dist/neobtop-macos.pkg -target /
-          lipo -archs /usr/local/bin/neobtop
-          /usr/local/bin/neobtop --version
-          /usr/local/bin/neobtop json > out.json && head -c 200 out.json
+          sudo installer -pkg dist/neotop-macos.pkg -target /
+          lipo -archs /usr/local/bin/neotop
+          /usr/local/bin/neotop --version
+          /usr/local/bin/neotop json > out.json && head -c 200 out.json
       - uses: actions/upload-artifact@v7
         with: { name: macos, path: dist/, if-no-files-found: error }
 
@@ -96,9 +96,9 @@ jobs:
         run: |
           cargo build --locked --release
           mkdir dist
-          cp target/release/neobtop.exe dist/neobtop-windows-x86_64.exe
-          dist/neobtop-windows-x86_64.exe --version
-          dist/neobtop-windows-x86_64.exe json > out.json && head -c 200 out.json
+          cp target/release/neotop.exe dist/neotop-windows-x86_64.exe
+          dist/neotop-windows-x86_64.exe --version
+          dist/neotop-windows-x86_64.exe json > out.json && head -c 200 out.json
       - uses: actions/upload-artifact@v7
         with: { name: windows, path: dist/, if-no-files-found: error }
 
@@ -119,5 +119,5 @@ jobs:
         run: |
           VERSION=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
           [ "$TAG" = "v$VERSION" ] || { echo "Tag $TAG doesn't match version $VERSION in Cargo.toml"; exit 1; }
-          (cd dist && sha256sum neobtop-* > SHA256SUMS && cat SHA256SUMS)
-          gh release create "$TAG" --verify-tag --title "neobtop $VERSION" --generate-notes dist/*
+          (cd dist && sha256sum neotop-* > SHA256SUMS && cat SHA256SUMS)
+          gh release create "$TAG" --verify-tag --title "neotop $VERSION" --generate-notes dist/*

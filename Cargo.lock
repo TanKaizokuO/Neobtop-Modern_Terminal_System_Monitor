@@ -1170,8 +1170,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "neobtop"
-version = "0.1.0"
+name = "neotop"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "chrono",

@@ -29,9 +29,9 @@ pub fn prometheus(s: &Snapshot) -> String {
         if rows.is_empty() {
             return;
         }
-        writeln!(o, "# HELP neobtop_{name} {help}\n# TYPE neobtop_{name} gauge").ok();
+        writeln!(o, "# HELP neotop_{name} {help}\n# TYPE neotop_{name} gauge").ok();
         for (labels, v) in rows {
-            writeln!(o, "neobtop_{name}{labels} {v}").ok();
+            writeln!(o, "neotop_{name}{labels} {v}").ok();
         }
     };
     let one = |v: f64| vec![(String::new(), v)];
@@ -90,7 +90,7 @@ pub fn serve(listen: &str, latest: Arc<Mutex<Option<Arc<Snapshot>>>>) -> Result<
                     let s = latest.lock().unwrap_or_else(|e| e.into_inner()).clone();
                     s.map_or((503, "no reading yet\n".into()), |s| (200, prometheus(&s)))
                 }
-                (tiny_http::Method::Get, "/") => (200, "neobtop: see /metrics\n".into()),
+                (tiny_http::Method::Get, "/") => (200, "neotop: see /metrics\n".into()),
                 _ => (404, "not found\n".into()),
             };
             let kind = tiny_http::Header::from_bytes("Content-Type", "text/plain; version=0.0.4; charset=utf-8").expect("valid header");
@@ -125,7 +125,7 @@ mod tests {
         let latest = Arc::new(Mutex::new(Some(Arc::new(sample()))));
         let addr = serve("127.0.0.1:0", latest).unwrap();
         let body = ureq::get(format!("http://{addr}/metrics")).call().unwrap().body_mut().read_to_string().unwrap();
-        assert!(body.contains("neobtop_gpu_percent{gpu=\"0\",name=\"RTX \\\"A\\\"\"} 5\n"), "{body}");
+        assert!(body.contains("neotop_gpu_percent{gpu=\"0\",name=\"RTX \\\"A\\\"\"} 5\n"), "{body}");
         // Values a GPU doesn't report are left out, not sent as zero.
         assert!(!body.contains("gpu_temperature"));
         assert!(!body.contains("abc123"));

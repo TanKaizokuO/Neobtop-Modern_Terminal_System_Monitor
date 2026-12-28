@@ -23,7 +23,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         f.buffer_mut().set_style(area, Style::new().bg(app.theme.ground).fg(app.theme.text));
     }
     if area.width < 50 || area.height < 12 {
-        let s = format!("neobtop needs at least 50×12.\nThis window is {}×{}.", area.width, area.height);
+        let s = format!("neotop needs at least 50×12.\nThis window is {}×{}.", area.width, area.height);
         return f.render_widget(Paragraph::new(s).centered(), area);
     }
     let buf = f.buffer_mut();
@@ -278,7 +278,7 @@ fn gpus(buf: &mut Buffer, a: Rect, app: &App, s: &Snapshot) -> u16 {
 
 fn alerts(buf: &mut Buffer, a: Rect, app: &App) -> u16 {
     let t = app.theme;
-    title(buf, a, app, "Alerts", t.warn, Line::from(Span::styled("limits are set in the settings file; see `neobtop config`", fg(t.dim))));
+    title(buf, a, app, "Alerts", t.warn, Line::from(Span::styled("limits are set in the settings file; see `neotop config`", fg(t.dim))));
     let mut y = a.y + 2;
     for (r, v, firing) in app.engine.status() {
         if y >= a.bottom() {
@@ -293,7 +293,7 @@ fn alerts(buf: &mut Buffer, a: Rect, app: &App) -> u16 {
     }
     y += 1;
     if y < a.bottom() {
-        put(buf, a.x + 1, y, a.width - 2, if app.events.is_empty() { "Nothing has passed a limit since neobtop was opened." } else { "Since neobtop was opened" }, fg(t.dim));
+        put(buf, a.x + 1, y, a.width - 2, if app.events.is_empty() { "Nothing has passed a limit since neotop was opened." } else { "Since neotop was opened" }, fg(t.dim));
     }
     for e in &app.events {
         y += 1;

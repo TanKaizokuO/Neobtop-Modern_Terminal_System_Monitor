@@ -608,7 +608,7 @@ fn find(s: &str, text: &str) -> (u16, u16) {
 }
 
 const TOUR: [(Step, &str, &str); 10] = [
-    (Step::Welcome, "Welcome to neobtop", "\n"),
+    (Step::Welcome, "Welcome to neotop", "\n"),
     (Step::Blocks, "1 of 6", "2"),
     (Step::List, "2 of 6", "m"),
     (Step::Memory, "3 of 6", "\n"),

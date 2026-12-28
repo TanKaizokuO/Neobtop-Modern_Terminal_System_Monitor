@@ -457,7 +457,7 @@ pub fn clear(dir: &Path) -> Result<usize> {
         return Ok(0);
     }
     let lock = open_private(&dir.join("writer.lock"))?;
-    anyhow::ensure!(lock.try_lock().is_ok(), "neobtop is recording right now; close it or turn the recorder off first");
+    anyhow::ensure!(lock.try_lock().is_ok(), "neotop is recording right now; close it or turn the recorder off first");
     let mut files: Vec<PathBuf> = segments(dir).into_iter().map(|s| s.1).collect();
     files.push(dir.join(format!("minutes-{FORMAT}.log")));
     Ok(files.iter().filter(|p| fs::remove_file(p).is_ok()).count())
