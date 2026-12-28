@@ -1,5 +1,6 @@
 //! What the screen is showing, and how keys and the mouse change it. No drawing here.
 use super::theme::Theme;
+use super::tour::Step;
 use super::who::{self, Then, Who};
 use super::windows::{self, Details};
 use crate::actions::{ProcAction, UnitAction};
@@ -139,6 +140,8 @@ pub enum Hit {
     /// Inside an open window, and one of the lines in it.
     Window,
     Pick(usize),
+    /// The next step of the tour, or the way out of it.
+    Tour(bool),
 }
 
 #[derive(Clone, Debug)]
@@ -224,6 +227,7 @@ pub struct App {
     pub offset: usize,
     pub page: usize,
     pub popup: Option<Popup>,
+    pub tour: Option<Step>,
     pub msg: Option<(String, bool, Instant)>,
     pub engine: Engine,
     pub notifier: Notifier,
@@ -275,6 +279,7 @@ impl App {
             offset: 0,
             page: 10,
             popup: None,
+            tour: None,
             msg: None,
             events: Vec::new(),
             activity: HashMap::new(),
@@ -870,6 +875,9 @@ impl App {
             self.quit = true;
             return;
         }
+        if self.touring() {
+            return self.tour_key(k.code);
+        }
         if self.popup.is_some() {
             return self.popup_key(k);
         }
@@ -1036,6 +1044,9 @@ impl App {
     }
 
     pub fn on_mouse(&mut self, m: MouseEvent) {
+        if self.touring() {
+            return self.tour_mouse(m);
+        }
         let at = (m.column, m.row);
         let hit = self.hits.iter().rev().find(|(r, _)| r.contains(at.into())).map(|h| h.1);
         if self.popup.is_some() {

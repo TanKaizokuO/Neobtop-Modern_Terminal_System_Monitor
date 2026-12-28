@@ -1,4 +1,5 @@
 use super::app::*;
+use super::tour::Step;
 use super::*;
 use crate::model::Gpu;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -398,7 +399,7 @@ fn the_menu_finds_screens_and_programs() {
     press(&mut a, "\x1b");
     assert!(a.popup.is_none() && !a.quit);
     // Every entry leads somewhere, and the key it names does the same.
-    for (i, e) in a.entries("").into_iter().enumerate().filter(|(_, e)| !matches!(e.name.as_str(), "Quit" | "Last spike" | "Every process")) {
+    for (i, e) in a.entries("").into_iter().enumerate().filter(|(_, e)| !matches!(e.name.as_str(), "Quit" | "Last spike" | "Every process" | "Tour")) {
         let (mut by_menu, _r1) = app();
         let (mut by_key, _r2) = app();
         press(&mut by_menu, ":");
@@ -592,4 +593,188 @@ fn a_new_start_shows_its_first_reading_in_the_graph() {
         let s = screen(&mut a, w, h);
         assert!(s.contains('█') && !s.contains("steady"), "{s}");
     }
+}
+
+fn click(a: &mut App, x: u16, y: u16) {
+    use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+    a.on_mouse(MouseEvent { kind: MouseEventKind::Down(MouseButton::Left), column: x, row: y, modifiers: KeyModifiers::NONE });
+}
+
+/// Where some text is on the screen.
+fn find(s: &str, text: &str) -> (u16, u16) {
+    let (y, l) = s.lines().enumerate().find(|(_, l)| l.contains(text)).unwrap_or_else(|| panic!("no {text} in {s}"));
+    // Every line starts with a quote.
+    (l[..l.find(text).unwrap()].chars().count() as u16 - 1, y as u16)
+}
+
+const TOUR: [(Step, &str, &str); 10] = [
+    (Step::Welcome, "Welcome to neobtop", "\n"),
+    (Step::Blocks, "1 of 6", "2"),
+    (Step::List, "2 of 6", "m"),
+    (Step::Memory, "3 of 6", "\n"),
+    (Step::Inside, "These are the parts of claude.", "\x1b"),
+    (Step::Above, "You are one step back", "\x1b"),
+    (Step::Time, "5 of 6", "<"),
+    (Step::Past, "This is how your computer looked 36 seconds ago.", "L"),
+    (Step::Menu, "6 of 6", "\x1b"),
+    (Step::Over, "That was the tour.", "\x1b"),
+];
+
+#[test]
+fn the_tour_takes_real_keys_and_ends_at_the_menu() {
+    for (w, h) in [(148, 44), (120, 40), (80, 24), (70, 18), (50, 12)] {
+        let (mut a, _rx) = app();
+        a.start_tour();
+        for (step, text, key) in TOUR {
+            let s = screen(&mut a, w, h);
+            assert_eq!(a.tour, Some(step), "{w}×{h}");
+            assert!(w < 80 || s.contains(text), "{step:?} {s}");
+            if step != Step::Over {
+                assert!(s.contains(if step == Step::Welcome { "q skip" } else { "q leave the tour" }), "{step:?} {s}");
+                // No other key does anything.
+                let before = (a.focus, a.lead(), a.sel, a.view);
+                press(&mut a, "xw9~?i,/vz+");
+                assert_eq!((a.tour, a.popup.is_none(), a.quit, before), (Some(step), true, false, (a.focus, a.lead(), a.sel, a.view)));
+            }
+            press(&mut a, key);
+        }
+        screen(&mut a, w, h);
+        assert!(a.tour.is_none() && a.popup.is_none() && a.view.is_none() && a.focus == Focus::Overview && !a.quit);
+        assert_eq!(a.lead(), Lead::Cpu);
+    }
+}
+
+#[test]
+fn the_tour_shows_what_it_talks_about() {
+    let (mut a, _rx) = app();
+    a.start_tour();
+    for (step, _, key) in TOUR {
+        for (w, h) in [(148, 44), (80, 24)] {
+            let s = screen(&mut a, w, h);
+            // The app it asks to open is above the card, with its line marked.
+            if step == Step::Memory {
+                let row = a.hits.iter().rev().find(|(r, x)| *x == Hit::Row(a.sel) && r.width > 60).unwrap().0;
+                assert!(s.contains("to look inside claude") && row.y < find(&s, "Who holds the memory").1 - 1, "{s}");
+            }
+            if step == Step::Menu {
+                assert!(s.contains("Esc menu"), "{s}");
+            }
+        }
+        press(&mut a, key);
+    }
+}
+
+#[test]
+fn only_what_a_step_is_about_keeps_its_colours() {
+    for name in ["dark", "light", "terminal"] {
+        let (mut a, _rx) = app();
+        a.theme = theme::pick(name);
+        a.start_tour();
+        press(&mut a, "\n");
+        let mut t = Terminal::new(TestBackend::new(148, 44)).unwrap();
+        // Reds are only used for what is nearly full: a block, and the line about it.
+        let mut red = |a: &mut App| {
+            t.draw(|f| draw::draw(f, a)).unwrap();
+            let b = t.backend().buffer();
+            let has = |rows: std::ops::Range<u16>| rows.flat_map(|y| (0..148).map(move |x| (x, y))).any(|p| [b[p].fg, b[p].bg].iter().any(|c| [a.theme.bad, a.theme.fill.bad].contains(c)));
+            (has(0..22), has(24..43))
+        };
+        assert_eq!(red(&mut a), (true, false), "{name}");
+        press(&mut a, "q");
+        assert_eq!(red(&mut a), (true, true), "{name}");
+    }
+}
+
+#[test]
+fn the_tour_can_be_left_at_any_step() {
+    for n in 0..9 {
+        let (mut a, _rx) = app();
+        a.start_tour();
+        for (_, _, key) in &TOUR[..n] {
+            press(&mut a, key);
+        }
+        press(&mut a, "q");
+        assert!(a.tour.is_none() && a.popup.is_none() && a.view.is_none() && a.focus == Focus::Overview && !a.quit, "step {n}");
+        press(&mut a, "q");
+        assert!(a.quit);
+    }
+}
+
+#[test]
+fn the_tour_works_with_the_mouse() {
+    let (mut a, _rx) = app();
+    a.start_tour();
+    let mut on = |text: &str, step: Step| {
+        let s = screen(&mut a, 148, 44);
+        let (x, y) = find(&s, text);
+        // Outside the card and the bright part nothing happens.
+        let before = a.tour;
+        if step != Step::Menu && step != Step::Over && before != Some(Step::Memory) && before != Some(Step::Inside) && before != Some(Step::Above) {
+            click(&mut a, 146, 24);
+            assert_eq!(a.tour, before);
+        }
+        click(&mut a, x, y);
+        screen(&mut a, 148, 44);
+        assert_eq!(a.tour, Some(step), "{text}");
+    };
+    on("start", Step::Blocks);
+    // Any block that isn't big yet will do.
+    on("Memory", Step::List);
+    on("train_lora.py", Step::Memory);
+    on("8 web pages hold", Step::Inside);
+    on("twice, to the main screen", Step::Above);
+    on("once more", Step::Time);
+    on("to go back", Step::Past);
+    on("to come back to now", Step::Menu);
+    on("Esc menu", Step::Over);
+    assert_eq!((a.lead(), a.who.path.len()), (Lead::Mem, 0));
+    a.start_tour();
+    let s = screen(&mut a, 148, 44);
+    let (x, y) = find(&s, "q skip");
+    click(&mut a, x, y);
+    assert!(a.tour.is_none() && !a.quit);
+}
+
+#[test]
+fn the_tour_works_right_after_the_first_start() {
+    // With no reading at all, and with only a few seconds of them.
+    for n in [0, 1, 4] {
+        let (tx, _rx) = channel();
+        let mut a = App::new(Config::default(), theme::pick("terminal"), None, tx);
+        a.start_tour();
+        for i in (0..n).rev() {
+            let mut s = demo::snapshot(NOW - i * 1000);
+            s.gpus.clear();
+            a.take(s);
+        }
+        for _ in 0..12 {
+            let s = screen(&mut a, 80, 24);
+            let Some(step) = a.tour else { break };
+            if step == Step::Memory {
+                assert!(s.contains("c shows the same for the processor."), "{s}");
+            }
+            if step == Step::Past {
+                assert!(s.contains(if n == 1 { "looked a moment ago" } else { "looked 3 seconds ago" }), "{s}");
+            }
+            let key = TOUR.iter().find(|t| t.0 == step).unwrap().2;
+            press(&mut a, if n == 0 && step == Step::Memory { "\x1b" } else if s.contains("make block 1") { "1" } else { key });
+        }
+        screen(&mut a, 80, 24);
+        assert_eq!((a.tour, a.focus, a.view), (None, Focus::Overview, None), "{n} readings");
+    }
+}
+
+#[test]
+fn the_tour_is_in_the_menu() {
+    let (mut a, _rx) = app();
+    press(&mut a, "3v/fire\n<:tour\n");
+    screen(&mut a, 80, 24);
+    assert_eq!((a.tour, a.mode, a.filter.as_str(), a.view), (Some(Step::Welcome), ListMode::Apps, "", None));
+    // Further back in time, and to now again by moving there.
+    press(&mut a, "\n2m\n\x1b\x1b<<");
+    let s = screen(&mut a, 148, 44);
+    assert!(s.contains("looked 1 minute ago"), "{s}");
+    a.on_key(KeyCode::Right.into());
+    a.on_key(KeyCode::Right.into());
+    assert_eq!(a.tour, Some(Step::Menu));
 }

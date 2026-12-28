@@ -1,5 +1,6 @@
 //! Drawing. Reads the app state and paints it; also records what the mouse can hit.
 use super::app::*;
+use super::tour::{self, Parts, Step};
 use super::{blocks, graph, theme, who, windows};
 use crate::alerts;
 use crate::model::*;
@@ -16,6 +17,8 @@ const HOT: f32 = 90.0;
 pub fn draw(f: &mut Frame, app: &mut App) {
     let area = f.area();
     app.hits.clear();
+    app.settle_tour();
+    let mut parts = Parts::default();
     if app.theme.ground != Color::Reset {
         f.buffer_mut().set_style(area, Style::new().bg(app.theme.ground).fg(app.theme.text));
     }
@@ -48,7 +51,9 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         let rows = list_end - top;
         let side_w = if w >= 118 && rows >= 12 { 33 } else { 0 };
         let right = if side_w > 0 { side_w + 4 } else { 0 };
-        list(buf, Rect { x: area.x + edge.max(2) - 1 + u16::from(edge == 2 && w >= 140), y: top, width: w - right - 2 - u16::from(w >= 140) * 2, height: rows }, app);
+        parts.blocks = a;
+        parts.list = Rect { x: area.x + edge.max(2) - 1 + u16::from(edge == 2 && w >= 140), y: top, width: w - right - 2 - u16::from(w >= 140) * 2, height: rows };
+        list(buf, parts.list, app);
         if side_w > 0 {
             side_panel(buf, Rect { x: area.right() - side_w - 3, y: top, width: side_w, height: rows }, app);
         }
@@ -66,10 +71,12 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     let line = Rect { x: area.x + text, width: w - text - if w >= 140 { 3 } else { 2 }, ..area };
     if h >= 16 {
         let (y, height) = if tall { (area.bottom() - 4, 3) } else { (area.bottom() - 2, 1) };
+        parts.time = Rect { y, height, ..area };
         timeline(buf, Rect { y, height, ..line }, app);
     }
     footer(buf, row(line, area.bottom() - 1), app, h < 16);
     popup(buf, area, app);
+    tour::draw(buf, area, app, &parts);
 }
 
 pub fn row(a: Rect, y: u16) -> Rect {
@@ -776,7 +783,7 @@ fn footer(buf: &mut Buffer, r: Rect, app: &App, alone: bool) {
     }
     notes.push(Span::styled(app.host.clone(), fg(t.dim)));
 
-    if let Some((m, bad, _)) = app.msg.as_ref().filter(|m| m.2.elapsed().as_secs() < 6) {
+    if let Some((m, bad, _)) = app.msg.as_ref().filter(|m| m.2.elapsed().as_secs() < 6 && app.tour != Some(Step::Menu)) {
         // A message takes the place of the keys, but not of the time being looked at.
         notes.truncate((alone && app.view.is_some()) as usize);
         let used: usize = notes.iter().map(|n| n.width() + 1).sum();

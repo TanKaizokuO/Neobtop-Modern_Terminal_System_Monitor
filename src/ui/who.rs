@@ -3,7 +3,7 @@
 use super::app::{App, Focus, Hit, Row};
 use super::draw::{bold, fg, put, right, row, since, summary};
 use super::theme::mix;
-use super::{blocks, graph};
+use super::{blocks, graph, tour};
 use crate::model::*;
 use crate::pieces::{self, Piece};
 use crate::util::{bytes, clock};
@@ -739,6 +739,10 @@ fn list(buf: &mut Buffer, a: Rect, app: &mut App, look: &Look) {
     if more {
         app.page -= 1;
         app.keep_visible();
+    }
+    if app.touring() {
+        // The tour's card lies over the last lines.
+        app.offset = app.offset.max((app.sel + 1).saturating_sub(app.page.saturating_sub(tour::CARD).max(1)));
     }
     let narrow = a.width < 64;
     let name_w: u16 = if look.small { 17 } else { 24 };

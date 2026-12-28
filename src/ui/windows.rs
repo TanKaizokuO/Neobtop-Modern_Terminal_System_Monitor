@@ -86,6 +86,7 @@ pub enum Go {
     Processes,
     Settings,
     Keys,
+    Tour,
     /// An app in the memory view.
     App(String),
 }
@@ -122,7 +123,7 @@ impl App {
         if self.focus != Focus::Overview {
             v.push(e("Main screen", "the blocks and the list", "", Go::View(Focus::Overview)));
         }
-        v.extend([e("Settings", "first screen, colours, history, alerts", ",", Go::Settings), e("All keys", "", "?", Go::Keys), e("Quit", "", "q", Go::Press('q'))]);
+        v.extend([e("Settings", "first screen, colours, history, alerts", ",", Go::Settings), e("Tour", "the main keys in six short steps", "", Go::Tour), e("All keys", "", "?", Go::Keys), e("Quit", "", "q", Go::Press('q'))]);
         let q = text.trim().to_lowercase();
         if q.is_empty() {
             return v;
@@ -161,6 +162,7 @@ impl App {
             }
             Go::Settings => self.popup = Some(Popup::Settings { at: 0 }),
             Go::Keys => self.popup = Some(Popup::Help),
+            Go::Tour => self.start_tour(),
             Go::App(key) => {
                 self.go(Focus::Memory);
                 if self.who.tree.iter().any(|p| p.key == key && !p.kids.is_empty()) {

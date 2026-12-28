@@ -34,6 +34,8 @@ cargo build --release
 ./target/release/neobtop          # or: neobtop --demo, to try it with made-up data
 ```
 
+The first time it opens, a short tour teaches the main keys on your own screen. `q` leaves it. To see it again, choose Tour in the menu or run `neobtop --tour`.
+
 Press `Esc` for a menu you can search, or `?` for all keys. The main ones:
 
 | Key | Does |

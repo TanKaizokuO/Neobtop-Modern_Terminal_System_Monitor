@@ -170,6 +170,17 @@ pub fn history_dir() -> Option<PathBuf> {
     dirs::state_dir().or_else(dirs::data_local_dir).map(|d| d.join("neobtop").join("history"))
 }
 
+/// True once per user: the first time neobtop is opened.
+pub fn first_start() -> bool {
+    history_dir().and_then(|d| Some(d.parent()?.join("tour-seen"))).is_some_and(|f| claim(&f))
+}
+
+/// Creates the file, or says it was there. When it can't be saved, the tour would come back
+/// at every start, so that counts as seen.
+fn claim(f: &Path) -> bool {
+    f.parent().is_some_and(|d| std::fs::create_dir_all(d).is_ok()) && std::fs::OpenOptions::new().write(true).create_new(true).open(f).is_ok()
+}
+
 impl Config {
     pub fn load(explicit: Option<PathBuf>) -> Result<Config> {
         let must_exist = explicit.is_some();
@@ -262,6 +273,15 @@ fn changed(text: &str, key: &str, mut value: toml_edit::Value) -> Result<String>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_tour_starts_by_itself_only_once() {
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join("neobtop/tour-seen");
+        assert!(claim(&f) && !claim(&f) && !claim(&f));
+        // A folder that can't be made must not bring the tour back every time.
+        assert!(!claim(&f.join("below-a-file")));
+    }
 
     #[test]
     fn saving_changes_one_line() {

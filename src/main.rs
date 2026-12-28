@@ -17,6 +17,9 @@ struct Cli {
     /// Show made-up data, including GPUs this machine doesn't have
     #[arg(long)]
     demo: bool,
+    /// Start with the short tour of the main keys
+    #[arg(long)]
+    tour: bool,
     #[command(subcommand)]
     command: Option<Cmd>,
 }
@@ -75,7 +78,7 @@ fn main() -> Result<()> {
     cfg.locked = cli.read_only || cli.demo;
     cfg.read_only |= cfg.locked;
     match cli.command {
-        None => ui::run(cfg, cli.demo),
+        None => ui::run(cfg, cli.demo, cli.tour),
         Some(Cmd::Json { watch, raw_commands }) => {
             let mut c = Collector::new()?;
             loop {

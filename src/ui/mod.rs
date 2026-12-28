@@ -4,6 +4,7 @@ mod demo;
 mod draw;
 mod graph;
 pub mod theme;
+mod tour;
 mod blocks;
 mod who;
 mod windows;
@@ -20,7 +21,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
-pub fn run(mut cfg: Config, demo: bool) -> Result<()> {
+pub fn run(mut cfg: Config, demo: bool, tour: bool) -> Result<()> {
     use std::io::IsTerminal;
     // Made-up containers could share a name with real ones, so never act on them.
     cfg.read_only |= demo;
@@ -51,7 +52,12 @@ pub fn run(mut cfg: Config, demo: bool) -> Result<()> {
         collect_loop(cfg, dir, tx.clone(), stopped, pace)?
     };
 
-    app.begin();
+    let first = !demo && config::first_start();
+    if tour || first {
+        app.start_tour();
+    } else {
+        app.begin();
+    }
 
     let mut term = ratatui::init();
     execute!(std::io::stdout(), EnableMouseCapture).ok();
