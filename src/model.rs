@@ -38,6 +38,11 @@ pub struct Mem {
     pub available: u64,
     pub swap_total: u64,
     pub swap_used: u64,
+    /// Part of `used`: swap kept compressed in memory, and the kernel's own. Not recorded.
+    #[serde(skip)]
+    pub swap_held: u64,
+    #[serde(skip)]
+    pub kernel: u64,
 }
 
 impl Mem {

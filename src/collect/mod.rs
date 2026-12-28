@@ -1,6 +1,7 @@
 //! Reads the machine. One `Collector` lives on its own thread and produces snapshots.
 pub mod containers;
 pub mod gpu;
+pub mod inspect;
 mod platform;
 pub mod services;
 
@@ -252,7 +253,10 @@ impl Collector {
 
     fn mem(&self) -> Mem {
         let s = &self.sys;
+        let (swap_held, kernel) = platform::system_memory();
         Mem {
+            swap_held,
+            kernel,
             total: s.total_memory(),
             used: s.used_memory(),
             available: s.available_memory(),

@@ -1,6 +1,6 @@
 //! Drawing. Reads the app state and paints it; also records what the mouse can hit.
 use super::app::*;
-use super::{blocks, graph, theme};
+use super::{blocks, graph, theme, who, windows};
 use crate::alerts;
 use crate::model::*;
 use crate::util::{bytes, clock, duration, rate, shorten};
@@ -9,7 +9,7 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, BorderType, Clear, Paragraph, Widget, Wrap};
+use ratatui::widgets::{Paragraph, Widget, Wrap};
 
 const HOT: f32 = 90.0;
 
@@ -52,6 +52,8 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         if side_w > 0 {
             side_panel(buf, Rect { x: area.right() - side_w - 3, y: top, width: side_w, height: rows }, app);
         }
+    } else if who::is_view(app.focus) {
+        who::draw(buf, area, list_end, app);
     } else {
         let top = area.y + u16::from(tall);
         let a = Rect { x: area.x + edge - 1, width: w - (edge - 1) * 2, y: top, height: list_end - top };
@@ -70,26 +72,26 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     popup(buf, area, app);
 }
 
-fn row(a: Rect, y: u16) -> Rect {
+pub fn row(a: Rect, y: u16) -> Rect {
     Rect { y, height: 1, ..a }
 }
 
-fn put(buf: &mut Buffer, x: u16, y: u16, w: u16, s: &str, st: Style) {
-    if w > 0 {
+pub fn put(buf: &mut Buffer, x: u16, y: u16, w: u16, s: &str, st: Style) {
+    if w > 0 && buf.area.contains((x, y).into()) {
         buf.set_stringn(x, y, s, w as usize, st);
     }
 }
 
-fn right(buf: &mut Buffer, x: u16, y: u16, w: u16, s: &str, st: Style) {
+pub fn right(buf: &mut Buffer, x: u16, y: u16, w: u16, s: &str, st: Style) {
     let n = (Span::raw(s).width() as u16).min(w);
     put(buf, x + w - n, y, n, s, st);
 }
 
-fn fg(c: Color) -> Style {
+pub fn fg(c: Color) -> Style {
     Style::new().fg(c)
 }
 
-fn bold(c: Color) -> Style {
+pub fn bold(c: Color) -> Style {
     fg(c).add_modifier(Modifier::BOLD)
 }
 
@@ -109,7 +111,7 @@ fn parts<'a>(app: &App, items: Vec<Option<(String, Color)>>) -> Line<'a> {
 }
 
 fn temp(app: &App, c: Option<f32>, limit: f32) -> Option<(String, Color)> {
-    c.map(|c| (format!("{c:.0}°C"), if c >= limit { app.theme.bad } else { app.theme.text }))
+    c.map(|c| (app.degrees(c), if c >= limit { app.theme.bad } else { app.theme.text }))
 }
 
 /// Scales a rate graph to its own highest point, with a floor so idle noise stays flat.
@@ -135,9 +137,9 @@ fn focus(buf: &mut Buffer, a: Rect, app: &mut App) -> u16 {
     let n = a.width as usize * 2;
     let graph_at = Rect { x: a.x + 1, y: a.y + 1, width: a.width - 2, height: gh };
     match app.focus {
-        Focus::Cpu => {
+        Focus::Threads => {
             let info = parts(app, vec![Some((format!("{:.0}%", s.cpu.percent), t.text)), temp(app, s.cpu.temp_c, 95.0), Some((format!("{:.1} GHz", s.cpu.freq_mhz as f32 / 1000.0), t.text)), s.cpu.power_w.map(|w| (format!("{w:.0} W"), t.text)), Some((format!("load {:.2} {:.2} {:.2}", s.cpu.load[0], s.cpu.load[1], s.cpu.load[2]), t.dim)), (s.cpu.uptime_s > 0).then(|| (format!("up {}", duration(s.cpu.uptime_s)), t.dim)), Some((s.cpu.name.to_string(), t.dim))]);
-            title(buf, a, app, "Processor", t.cpu, info);
+            title(buf, a, app, "Threads", t.cpu, info);
             graph::area(buf, graph_at, &app.series(n, |s| Some(s.cpu.percent)), 100.0, t.cpu, Some((HOT, t.bad)));
             // Every core with its own short graph.
             let cell = 22;
@@ -154,25 +156,7 @@ fn focus(buf: &mut Buffer, a: Rect, app: &mut App) -> u16 {
             }
             y0 + s.cpu.cores.len().min(fit).div_ceil(per) as u16 + 1
         }
-        Focus::Memory => {
-            let m = &s.mem;
-            let info = parts(app, vec![Some((format!("{:.0}%", m.percent()), level(app, m.percent(), t.text))), Some((format!("{} of {}", bytes(m.used), bytes(m.total)), t.text)), Some((format!("{} available to use", bytes(m.available)), t.dim))]);
-            title(buf, a, app, "Memory", t.mem, info);
-            graph::area(buf, graph_at, &app.series(n, |s| (s.mem.total > 0).then(|| s.mem.percent())), 100.0, t.mem, Some((HOT, t.bad)));
-            let mut y = a.y + gh + 2;
-            for (name, used, total) in [("memory", m.used, m.total), ("swap", m.swap_used, m.swap_total)] {
-                if total > 0 {
-                    put(buf, a.x + 1, y, 8, name, fg(t.dim));
-                    let w = (a.width - 40).min(60);
-                    let p = pct(used, total);
-                    graph::meter(buf, a.x + 9, y, w, p, level(app, p, t.mem), t.faint);
-                    put(buf, a.x + 11 + w, y, 28, &format!("{} of {}", bytes(used), bytes(total)), fg(t.text));
-                    y += 1;
-                }
-            }
-            y + 1
-        }
-        Focus::Gpu => gpus(buf, a, app, &s),
+        Focus::Cards => gpus(buf, a, app, &s),
         Focus::Network => {
             title(buf, a, app, "Network", t.net, parts(app, vec![Some((format!("↓ {}", rate(s.net_rx())), t.text)), Some((format!("↑ {}", rate(s.net_tx())), t.text))]));
             let mut y = a.y + 2;
@@ -229,7 +213,7 @@ fn focus(buf: &mut Buffer, a: Rect, app: &mut App) -> u16 {
             a.y + 2
         }
         Focus::Alerts => alerts(buf, a, app),
-        Focus::Overview => a.y,
+        Focus::Overview | Focus::Cpu | Focus::Memory | Focus::Gpu => a.y,
     }
 }
 
@@ -492,7 +476,7 @@ pub fn summary<'a>(parts: impl Iterator<Item = (&'a str, u64)>, width: usize) ->
 }
 
 /// "14:02" for today, "Tue 14:02" this week, and the date before that.
-fn since(start: i64, now: i64) -> String {
+pub fn since(start: i64, now: i64) -> String {
     let day = |t: i64| clock(t, "%F");
     clock(start, if day(start) == day(now) { "%H:%M" } else if now - start < 6 * 86_400_000 { "%a %H:%M" } else { "%d %b %Y" })
 }
@@ -688,10 +672,10 @@ fn moment(app: &App, short: bool) -> Option<String> {
 fn timeline(buf: &mut Buffer, a: Rect, app: &mut App) {
     let t = app.theme;
     let lead = match app.focus {
-        Focus::Cpu => Lead::Cpu,
+        Focus::Cpu | Focus::Threads => Lead::Cpu,
         Focus::Memory => Lead::Mem,
         Focus::Disk => Lead::Disk,
-        Focus::Gpu if !matches!(app.lead(), Lead::Gpu(_)) => app.order().into_iter().find(|l| matches!(l, Lead::Gpu(_))).unwrap_or(Lead::Cpu),
+        Focus::Gpu | Focus::Cards if !matches!(app.lead(), Lead::Gpu(_)) => app.order().into_iter().find(|l| matches!(l, Lead::Gpu(_))).unwrap_or(Lead::Cpu),
         _ => app.lead(),
     };
     let color = blocks::fill_of(app, lead);
@@ -806,14 +790,31 @@ fn footer(buf: &mut Buffer, r: Rect, app: &App, alone: bool) {
     let listed = !matches!(app.focus, Focus::Network | Focus::Alerts);
     let numbers = format!("1–{}", app.order().len().min(9));
     // The number says how early a hint gives way when there isn't room for all; 0 never does.
+    let view = who::is_view(app.focus);
+    let grew = view && app.who.grew;
+    let deep = view && !app.who.path.is_empty();
     let mut keys: Vec<(&str, &str, u8)> = if app.typing {
-        vec![("type", "to filter", 0), ("Enter", "keep", 0), ("Esc", "clear", 0)]
+        vec![("type", "to search", 0), ("Enter", "keep", 0), ("Esc", "clear", 0)]
+    } else if view && app.view.is_some() {
+        vec![("← →", "move", 0), ("Enter", "open", 1), ("Esc", if deep { "back" } else { "back to now" }, 0), ("[ ]", "spikes", 2), ("w", if grew { "biggest first" } else { "what grew" }, 3)]
+    } else if view {
+        let opens = app.who.piece(app.sel).is_some_and(|p| !p.kids.is_empty());
+        let mut v = vec![("Enter", if opens { "open" } else { "details" }, 0)];
+        if grew {
+            v.push(("z", "compare with", 1));
+        }
+        v.extend([("w", if grew { "biggest first" } else { "what grew" }, 0), ("m c g", "memory, processor, GPU", 4), ("/", "search", 3)]);
+        if !app.cfg.read_only {
+            v.push(("x", "act", 3));
+        }
+        v.push(("Esc", if deep { "back" } else { "main screen" }, 0));
+        v
     } else if app.view.is_some() {
         vec![("← →", "move", 0), ("[ ]", "spikes", 1), (&numbers, "big block", 3), ("z", "range", 2), ("L", "back to now", 0)]
     } else {
         let mut v = vec![if app.focus == Focus::Overview { (&*numbers, "big block", 1) } else { ("Esc", "main screen", 0) }];
         if listed {
-            v.extend([("Enter", "open", 2), ("/", "filter", 1)]);
+            v.extend([("Enter", "open", 2), ("/", "search", 1)]);
         }
         if listed && !units {
             v.push(("Tab", "sort", 3));
@@ -821,7 +822,7 @@ fn footer(buf: &mut Buffer, r: Rect, app: &App, alone: bool) {
         if listed && !app.cfg.read_only {
             v.push(("x", "act", 1));
         }
-        v.extend([("←", "look back", 4), ("[", "last spike", 5), ("?", "help", 0)]);
+        v.extend([("←", "look back", 4), ("[", "last spike", 5), if app.focus == Focus::Overview { ("Esc", "menu", 0) } else { (":", "menu", 0) }]);
         v
     };
     let long = |keys: &[(&str, &str, u8)]| keys.iter().map(|(k, l, _)| k.chars().count() + l.len() + 4).sum::<usize>().saturating_sub(3);
@@ -854,87 +855,83 @@ fn footer(buf: &mut Buffer, r: Rect, app: &App, alone: bool) {
 
 // ---- popups ----
 
-fn window(buf: &mut Buffer, area: Rect, app: &App, title: &str, lines: Vec<Line>, width: u16) {
-    let w = width.min(area.width - 2);
-    let inner = w.saturating_sub(4).max(1);
-    let h: u16 = lines.iter().map(|l| (l.width() as u16).div_ceil(inner).max(1)).sum::<u16>() + 2;
-    let h = h.min(area.height - 2);
-    let r = Rect { x: area.x + (area.width - w) / 2, y: area.y + (area.height - h) / 2, width: w, height: h };
-    Clear.render(r, buf);
-    let block = Block::bordered()
-        .border_type(BorderType::Rounded)
-        .border_style(fg(app.theme.dim))
-        .title(Span::styled(format!(" {title} "), bold(app.theme.text)))
-        .style(Style::new().bg(app.theme.panel).fg(app.theme.text));
-    let body = block.inner(r);
-    block.render(r, buf);
-    Paragraph::new(lines).wrap(Wrap { trim: false }).render(Rect { x: body.x + 1, width: body.width - 2, ..body }, buf);
+/// A window with some lines of text.
+fn window(buf: &mut Buffer, area: Rect, app: &mut App, title: &str, lines: Vec<Line>, width: u16) -> Rect {
+    let inner = width.min(area.width - 2).saturating_sub(6).max(1);
+    let h: u16 = lines.iter().map(|l| (l.width() as u16).div_ceil(inner).max(1)).sum::<u16>() + 4;
+    let a = windows::open(buf, area, app, width, h, title);
+    let body = Rect { y: a.y + 2, height: a.height.saturating_sub(2), ..a };
+    Paragraph::new(lines).wrap(Wrap { trim: false }).render(body, buf);
+    body
 }
 
-fn popup(buf: &mut Buffer, area: Rect, app: &App) {
+const KEYS: [&[(&str, &str)]; 2] = [
+    &[
+        ("Screens", ""),
+        ("Esc  :", "menu, with a search"),
+        ("m  c  g", "memory, processor, GPU"),
+        ("w", "what grew"),
+        ("n  d", "network, disks"),
+        ("o  s  a", "containers, services, alerts"),
+        ("C  G", "each thread, each card"),
+        ("1 to 9", "choose the big block"),
+        (",", "settings"),
+        ("The list", ""),
+        ("↑ ↓ Enter", "choose, open"),
+        ("i", "details"),
+        ("x", "end, pause, start, stop…"),
+        ("/", "search"),
+        ("v", "apps, processes or tree"),
+        ("Tab  r", "sort by, reverse"),
+        ("p", "percent of one thread"),
+    ],
+    &[
+        ("Look back", ""),
+        ("← →", "move in time"),
+        ("[  ]", "last, next spike"),
+        ("z", "how far back"),
+        ("L", "back to now"),
+        ("Other", ""),
+        ("+  −", "update rate"),
+        ("mouse", "click anything"),
+        ("q", "quit"),
+    ],
+];
+
+fn popup(buf: &mut Buffer, area: Rect, app: &mut App) {
     let t = app.theme;
-    let pair = |k: &str, v: String| Line::from(vec![Span::styled(format!("{k:<13}"), fg(t.dim)), Span::raw(v)]);
-    match &app.popup {
-        None => {}
-        Some(Popup::Help) => {
-            let head = |s: &'static str| Line::from(Span::styled(s, bold(t.warn)));
-            let key = |k: &str, d: &'static str| Line::from(vec![Span::styled(format!("{k:<14}"), bold(t.text)), Span::styled(d, fg(t.dim))]);
-            let lines = vec![
-                head("Main screen"),
-                key("1 to 9", "choose the big block; click it to open it"),
-                head("Open a resource (press again to go back)"),
-                key("c m g n d", "cpu, memory, gpu, network, disk"),
-                key("o s a", "containers, services, alerts"),
-                head("Process list"),
-                key("↑ ↓  Enter", "choose; open a group or show details"),
-                key("v", "switch between apps, all processes and tree"),
-                key("Tab  r", "change what it is sorted by; reverse it"),
-                key("/", "filter by name, project, command, user or pid"),
-                key("p", "CPU as a share of one core, or of the machine"),
-                key("x", "end, pause, change priority, start, stop…"),
-                head("Look back in time"),
-                key("← →  (Shift)", "move along the timeline; Shift moves further"),
-                key("[  ]", "jump to the previous or next spike"),
-                key("z", "timeline length, from 5 minutes to 7 days"),
-                key("L  Esc", "return to now"),
-                head("Other"),
-                key("+ -", "refresh less or more often"),
-                key("mouse", "click rows, headings, graphs and the timeline"),
-                key("q", "quit"),
-            ];
-            window(buf, area, app, "Keys", lines, 66);
+    // Out of the app while drawing, because windows also say where they can be clicked.
+    let Some(p) = app.popup.take() else { return };
+    match &p {
+        Popup::Help => {
+            let line = |(k, d): &(&str, &'static str)| {
+                if d.is_empty() { Line::from(Span::styled(k.to_string(), bold(t.warn))) } else { Line::from(vec![Span::styled(format!("{k:<11}"), bold(t.text)), Span::styled(*d, fg(t.dim))]) }
+            };
+            let col = |i: usize| KEYS[i].iter().map(line).collect::<Vec<_>>();
+            if area.width >= 76 {
+                let a = window(buf, area, app, "All keys", col(0), 74);
+                Paragraph::new(col(1)).render(Rect { x: a.x + 41, width: a.width.saturating_sub(41), ..a }, buf);
+            } else {
+                window(buf, area, app, "All keys", [col(0), col(1)].concat(), 50);
+            }
         }
-        Some(Popup::Info(p)) => {
-            let mut lines = vec![
-                pair("app", p.app.to_string()),
-                pair("what it is", if p.label.is_empty() { "–".into() } else { p.label.to_string() }),
-                pair("process", format!("{}, started by {}", p.pid, app.shown.procs.iter().find(|q| q.pid == p.ppid).map_or(p.ppid.to_string(), |q| format!("{} ({})", q.name, q.pid)))),
-                pair("user", p.user.to_string()),
-                pair("started", clock(p.start as i64 * 1000, "%a %d %b, %H:%M:%S")),
-                pair("CPU", format!("{:.1}% of the machine", p.cpu)),
-                pair("memory", format!("{}, of which {} can be shared with others", bytes(p.mem), bytes(p.mem_shared))),
-            ];
-            if !app.shown.gpus.is_empty() {
-                lines.push(pair("GPU", format!("{:.0}%, {} of memory", p.gpu, bytes(p.vram))));
-            }
-            lines.push(pair("disk", format!("read {}, write {}", rate(p.read_bps), rate(p.write_bps))));
-            if let Some(c) = &p.container {
-                lines.push(pair("container", c.to_string()));
-            }
-            if let Some(s) = &p.service {
-                lines.push(pair("service", s.to_string()));
-            }
+        Popup::Details(d) => windows::details(buf, area, app, d),
+        Popup::Search { text, at } => windows::search(buf, area, app, text, *at),
+        Popup::Settings { at } => windows::settings(buf, area, app, *at),
+        Popup::Menu { target, items, at } => {
+            let mut lines: Vec<Line> = items.iter().map(|(_, n)| Line::from(Span::styled(*n, bold(t.text)))).collect();
             lines.push(Line::raw(""));
-            lines.push(Line::from(Span::styled(p.cmd.to_string(), fg(t.dim))));
-            window(buf, area, app, &p.name, lines, 90);
+            lines.push(Line::from(vec![Span::styled("↑ ↓", bold(t.text)), Span::styled(" choose   ", fg(t.dim)), Span::styled("Enter", bold(t.text)), Span::styled(" continue   ", fg(t.dim)), Span::styled("Esc", bold(t.text)), Span::styled(" cancel", fg(t.dim))]));
+            let a = window(buf, area, app, &name_of(target), lines, 52);
+            for i in 0..items.len().min(a.height as usize) {
+                let r = row(a, a.y + i as u16);
+                if i == *at {
+                    windows::mark(buf, r, app);
+                }
+                app.hits.push((r, Hit::Pick(i)));
+            }
         }
-        Some(Popup::Menu { target, items, at }) => {
-            let mut lines: Vec<Line> = items.iter().enumerate().map(|(i, (_, n))| Line::from(Span::styled(format!(" {n:<44}"), if i == *at { Style::new().bg(t.select).fg(t.text).add_modifier(Modifier::BOLD) } else { fg(t.text) }))).collect();
-            lines.push(Line::raw(""));
-            lines.push(Line::from(Span::styled("↑ ↓ choose   Enter continue   Esc cancel", fg(t.dim))));
-            window(buf, area, app, &name_of(target), lines, 52);
-        }
-        Some(Popup::Confirm { target, name, .. }) => {
+        Popup::Confirm { target, name, .. } => {
             let mut lines = vec![Line::from(Span::styled(format!("{name}?"), bold(t.text)))];
             if let Target::Procs(_, v) = target {
                 lines.push(Line::raw(""));
@@ -950,6 +947,7 @@ fn popup(buf: &mut Buffer, area: Rect, app: &App) {
             window(buf, area, app, &name_of(target), lines, 62);
         }
     }
+    app.popup = Some(p);
 }
 
 fn name_of(t: &Target) -> String {

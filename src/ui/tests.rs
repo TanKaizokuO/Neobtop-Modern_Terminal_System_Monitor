@@ -39,16 +39,25 @@ fn screen(a: &mut App, w: u16, h: u16) -> String {
 #[test]
 fn every_view_draws_at_every_size() {
     let (mut a, _rx) = app();
-    for keys in ["", "c", "m", "g", "n", "d", "o", "s", "a", "\x1b", "v", "v", "?", "?", "\n", "[", "x", "L"] {
+    a.demo = true;
+    let sizes = [(20, 5), (50, 12), (51, 13), (64, 16), (80, 24), (99, 25), (120, 40), (250, 80)];
+    for keys in ["", "c", "m", "g", "n", "d", "o", "s", "a", "C", "G", "\x1b", "v", "v", "?", "?", "\n", "\x1b", "[", "x", "L"] {
         press(&mut a, keys);
-        for (w, h) in [(20, 5), (50, 12), (51, 13), (64, 16), (80, 24), (99, 25), (120, 40), (250, 80)] {
+        for (w, h) in sizes {
+            screen(&mut a, w, h);
+        }
+    }
+    a.go(Focus::Overview);
+    for keys in ["w", "z", "z", "z", "m", "m", "~~\n", "\n", "\n", "~", "~", "\x1b", "<", "\n", "L", "w", "/fire", "\x1b", ":", "gpu", "\x1b\x1b", ",", "~~~~~~~~~~~", "\x1b", "x", "\n"] {
+        press(&mut a, keys);
+        for (w, h) in sizes {
             screen(&mut a, w, h);
         }
     }
     // Before the first reading there is nothing to show, which must not break anything.
     let (tx, _rx2) = channel();
     let mut empty = App::new(Config::default(), theme::pick("terminal"), None, tx);
-    for keys in ["", "c", "m", "g", "n", "d", "o", "s", "a", "<", "[", "x", "\n", "~", "i"] {
+    for keys in ["", "c", "m", "g", "n", "d", "o", "s", "a", "<", "[", "x", "\n", "~", "i", "C", "G", "m", "w", "z", "\n", "x", "i", "/a\n", "\x1b", ":", "\x1b", ","] {
         press(&mut empty, keys);
         screen(&mut empty, 100, 30);
     }
@@ -153,7 +162,10 @@ fn gpu_view_lists_only_gpu_users() {
     let (mut a, _rx) = app();
     press(&mut a, "g");
     let s = screen(&mut a, 140, 45);
-    assert!(s.contains("GeForce RTX 4090") && s.contains("vllm") && !s.contains("postgres"), "{s}");
+    assert!(s.contains("RTX 4090") && s.contains("vllm") && !s.contains("postgres"), "{s}");
+    press(&mut a, "G");
+    let s = screen(&mut a, 140, 45);
+    assert!(s.contains("GeForce RTX 4090") && s.contains("power") && !s.contains("postgres"), "{s}");
 }
 
 #[test]
@@ -256,4 +268,328 @@ fn starts_with_recent_recordings_but_not_across_a_gap() {
     let mut a = App::new(cfg, theme::pick("dark"), Some(Reader::new(d.path())), tx);
     a.preload(NOW);
     assert_eq!(a.ring.iter().map(|s| (NOW - s.ts) / 1000).collect::<Vec<_>>(), [20, 15, 10, 5]);
+}
+
+fn names(a: &App) -> Vec<String> {
+    (0..a.who.lines.len()).filter_map(|i| Some(a.who.piece(i)?.name.to_string())).collect()
+}
+
+fn choose(a: &mut App, name: &str) {
+    let i = names(a).iter().position(|n| n == name).unwrap_or_else(|| panic!("no {name} in {:?}", names(a)));
+    a.select(i);
+}
+
+#[test]
+fn the_memory_view_says_who_holds_it() {
+    let (mut a, _rx) = app();
+    press(&mut a, "m");
+    assert_eq!(names(&a)[..2], ["train_lora.py", "vllm"]);
+    // Apps and the system together make up all that is in use.
+    let sum: u64 = a.who.tree.iter().map(|p| p.mem).sum();
+    assert!(sum.abs_diff(a.shown.mem.used) < 1 << 20, "{sum} {}", a.shown.mem.used);
+    let s = screen(&mut a, 148, 44);
+    assert!(s.contains("What holds it") && s.contains("5 sessions") && s.contains("web pages hold") && s.contains("biggest piece is rust-analyzer"), "{s}");
+    // Down to one program, and back up with the same lines still chosen.
+    choose(&mut a, "claude");
+    press(&mut a, "\n");
+    assert!(screen(&mut a, 148, 44).contains("Memory › claude"));
+    choose(&mut a, "website");
+    press(&mut a, "\n");
+    assert_eq!(a.who.path.len(), 2);
+    choose(&mut a, "node");
+    press(&mut a, "\n");
+    assert!(matches!(a.popup, Some(Popup::Details(_))));
+    press(&mut a, "\x1b\x1b");
+    assert_eq!(&*a.who.piece(a.sel).unwrap().name, "website");
+    press(&mut a, "\x1b");
+    assert_eq!(&*a.who.piece(a.sel).unwrap().name, "claude");
+    press(&mut a, "\x1b");
+    assert_eq!(a.focus, Focus::Overview);
+}
+
+#[test]
+fn an_opened_app_that_ends_is_closed() {
+    let (mut a, _rx) = app();
+    press(&mut a, "m");
+    choose(&mut a, "claude");
+    press(&mut a, "\n");
+    let mut s = demo::snapshot(NOW + 1000);
+    s.procs.retain(|p| !["claude", "uv", "chrome", "node"].contains(&&*p.app));
+    a.take(s);
+    assert!(a.who.path.is_empty() && !a.rows.is_empty());
+    screen(&mut a, 148, 44);
+}
+
+#[test]
+fn what_grew_puts_the_largest_change_first() {
+    let (mut a, _rx) = app();
+    a.demo = true;
+    press(&mut a, "w");
+    assert_eq!((a.focus, a.who.grew, &*names(&a)[0]), (Focus::Memory, true, "train_lora.py"));
+    let s = screen(&mut a, 148, 44);
+    assert!(s.contains("compared with an hour ago") && s.contains("was 22.5 GB, now 24.6 GB") && s.contains("new, started at"), "{s}");
+    // One of the tools that a session started is new as well.
+    choose(&mut a, "claude");
+    press(&mut a, "\n");
+    choose(&mut a, "website");
+    press(&mut a, "\n");
+    assert_eq!(names(&a)[0], "chrome");
+    press(&mut a, "\x1b\x1b");
+    press(&mut a, "z");
+    assert!(screen(&mut a, 148, 44).contains("compared with 6 hours ago"));
+    // The same key goes back to the largest.
+    press(&mut a, "w");
+    assert!(!a.who.grew && a.focus == Focus::Memory);
+    // Slack gave some back, so it comes last.
+    press(&mut a, "w");
+    assert_eq!(names(&a).last().unwrap(), "web page");
+    assert_eq!(&*a.who.above(a.who.lines.len() - 1)[0].name, "slack");
+}
+
+#[test]
+fn without_older_readings_growth_says_so() {
+    let (tx, _rx) = channel();
+    let mut a = App::new(Config::default(), theme::pick("dark"), None, tx);
+    a.take(demo::snapshot(NOW));
+    press(&mut a, "w");
+    let s = screen(&mut a, 148, 44);
+    assert!(a.rows.is_empty() && s.contains("nothing to compare with yet"), "{s}");
+    // A little later it compares with the oldest there is, and says from when.
+    a.take(demo::snapshot(NOW + 120_000));
+    let s = screen(&mut a, 148, 44);
+    assert!(s.contains(&format!("compared with {}", crate::util::clock(NOW, "%H:%M"))), "{s}");
+}
+
+#[test]
+fn growth_is_measured_from_saved_history() {
+    let d = tempfile::tempdir().unwrap();
+    let cfg = Config::default();
+    let mut w = Writer::open(d.path(), &cfg.history).unwrap().unwrap();
+    for i in 0..30 {
+        w.add(&demo::snapshot(NOW - 3_660_000 + i * 5000)).unwrap();
+    }
+    drop(w);
+    let (tx, _rx) = channel();
+    let mut a = App::new(cfg, theme::pick("dark"), Some(Reader::new(d.path())), tx);
+    a.take(demo::snapshot(NOW));
+    press(&mut a, "w");
+    let then = a.who.then.as_ref().unwrap();
+    assert!(then.exact && (NOW - then.snap.ts - 3_600_000).abs() < 10_000);
+    assert_eq!(names(&a)[0], "train_lora.py");
+}
+
+#[test]
+fn the_menu_finds_screens_and_programs() {
+    let (mut a, _rx) = app();
+    press(&mut a, "\x1b");
+    let s = screen(&mut a, 148, 44);
+    assert!(s.contains("What do you want to see or do?") && s.contains("who holds it"), "{s}");
+    press(&mut a, "grew\n");
+    assert!(a.popup.is_none() && a.who.grew);
+    press(&mut a, ":firefox\n");
+    assert_eq!((a.focus, a.who.grew, &a.who.path[..]), (Focus::Memory, false, &["firefox".to_string()][..]));
+    press(&mut a, ":every pro\n");
+    assert_eq!((a.focus, a.mode, a.rows.len()), (Focus::Overview, ListMode::Flat, a.shown.procs.len()));
+    press(&mut a, ":zzz");
+    assert!(screen(&mut a, 80, 24).contains("Nothing matches"));
+    // Esc clears first and closes after that.
+    press(&mut a, "\x1b");
+    assert!(matches!(&a.popup, Some(Popup::Search { text, .. }) if text.is_empty()));
+    press(&mut a, "\x1b");
+    assert!(a.popup.is_none() && !a.quit);
+    // Every entry leads somewhere, and the key it names does the same.
+    for (i, e) in a.entries("").into_iter().enumerate().filter(|(_, e)| !matches!(e.name.as_str(), "Quit" | "Last spike" | "Every process")) {
+        let (mut by_menu, _r1) = app();
+        let (mut by_key, _r2) = app();
+        press(&mut by_menu, ":");
+        press(&mut by_menu, &"~".repeat(i));
+        press(&mut by_menu, "\n");
+        press(&mut by_key, e.key);
+        let state = |a: &App| (a.focus, a.who.grew, a.typing, a.popup.as_ref().map(std::mem::discriminant));
+        assert_eq!(state(&by_menu), state(&by_key), "{}", e.name);
+        assert_ne!(state(&by_menu), state(&app().0), "{}", e.name);
+    }
+}
+
+#[test]
+fn settings_work_at_once_and_are_saved() {
+    let d = tempfile::tempdir().unwrap();
+    let file = d.path().join("config.toml");
+    std::fs::write(&file, "# mine\ntheme = \"dark\" # at night\n").unwrap();
+    let (mut a, _rx) = app();
+    a.cfg.file = Some(file.clone());
+    a.cfg.theme = "dark".into();
+    let right = |a: &mut App, key: &str| a.change(windows::OPTS.iter().position(|o| o.key == key).unwrap(), 1);
+    right(&mut a, "theme");
+    right(&mut a, "temperature");
+    right(&mut a, "refresh_ms");
+    right(&mut a, "history.days");
+    assert_eq!(a.theme.ground, theme::pick("light").ground);
+    assert_eq!(a.refresh_ms.load(Ordering::Relaxed), 2000);
+    let s = screen(&mut a, 148, 44);
+    assert!(s.contains("°F") && !s.contains("°C"), "{s}");
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert!(text.contains("# mine") && text.contains("# at night"), "{text}");
+    let c = Config::parse(&text).unwrap();
+    assert_eq!((&*c.theme, &*c.temperature, c.refresh_ms, c.history.days), ("light", "f", 2000, 30));
+    // Every choice is one the settings file accepts, and every explanation fits a small window.
+    assert!(windows::OPTS.iter().all(|o| o.why.chars().count() <= 68));
+    for (i, o) in windows::OPTS.iter().enumerate() {
+        for _ in 0..6 {
+            a.change(i, 1);
+            assert!(a.msg.is_none(), "{}: {:?}", o.key, a.msg);
+        }
+        a.change(i, -1);
+    }
+    Config::parse(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    // A number of the user's own is shown as it is, and steps to the nearest choice.
+    a.cfg.history.days = 10;
+    press(&mut a, ",~~~~~~~");
+    assert!(screen(&mut a, 148, 44).contains("10 days"));
+    right(&mut a, "history.days");
+    assert_eq!(a.cfg.history.days, 30);
+}
+
+#[test]
+fn read_only_from_the_start_stays_on() {
+    let (mut a, _rx) = app();
+    (a.cfg.read_only, a.cfg.locked) = (true, true);
+    a.change(windows::OPTS.iter().position(|o| o.key == "read_only").unwrap(), 1);
+    assert!(a.cfg.read_only && a.msg.is_some());
+}
+
+#[test]
+fn helpers_can_be_counted_on_their_own() {
+    let (mut a, _rx) = app();
+    press(&mut a, "m");
+    assert!(!a.who.tree.iter().any(|p| &*p.name == "uv"));
+    let total: u64 = a.who.tree.iter().map(|p| p.mem).sum();
+    a.cfg.memory.helpers = "alone".into();
+    a.rebuild();
+    assert!(a.who.tree.iter().any(|p| &*p.name == "uv"));
+    assert!(total.abs_diff(a.who.tree.iter().map(|p| p.mem).sum()) < 1 << 20);
+}
+
+#[test]
+fn it_opens_on_the_chosen_screen() {
+    for (start, focus, grew) in [("main", Focus::Overview, false), ("memory", Focus::Memory, false), ("grew", Focus::Memory, true), ("processor", Focus::Cpu, false), ("gpu", Focus::Gpu, false)] {
+        let (tx, _rx) = channel();
+        let mut a = App::new(Config { start: start.into(), big_block: "memory".into(), ..Default::default() }, theme::pick("dark"), None, tx);
+        a.begin();
+        screen(&mut a, 100, 30);
+        a.take(demo::snapshot(NOW));
+        assert_eq!((a.focus, a.who.grew, a.lead()), (focus, grew, Lead::Mem));
+        a.go(Focus::Overview);
+        assert_eq!(a.sort, Sort::Mem);
+    }
+}
+
+#[test]
+fn details_fill_in_and_move_along_the_list() {
+    let (mut a, _rx) = app();
+    a.demo = true;
+    press(&mut a, "m");
+    choose(&mut a, "claude");
+    press(&mut a, "\n");
+    choose(&mut a, "node");
+    press(&mut a, "\n");
+    let s = screen(&mut a, 148, 44);
+    for part in ["node", "dev server, for claude in website", "gnome-shell › kitty › zsh › claude", "~/work/website", "3000, this machine only", "next dev --port 3000", "Memory, last hour", "+111 MB"] {
+        assert!(s.contains(part), "no {part:?} in {s}");
+    }
+    let Some(Popup::Details(d)) = &a.popup else { panic!() };
+    let before = d.ids.clone();
+    press(&mut a, "~");
+    assert!(matches!(&a.popup, Some(Popup::Details(d)) if d.ids != before));
+    // An answer about another program is ignored.
+    a.handle(Msg::Facts(before[0], Default::default()));
+    assert!(matches!(&a.popup, Some(Popup::Details(d)) if d.facts != Some(Default::default())));
+    press(&mut a, "x");
+    assert!(matches!(a.popup, Some(Popup::Menu { .. })));
+}
+
+#[test]
+fn windows_can_be_used_with_the_mouse() {
+    use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+    let click = |a: &mut App, x: u16, y: u16| a.on_mouse(MouseEvent { kind: MouseEventKind::Down(MouseButton::Left), column: x, row: y, modifiers: KeyModifiers::NONE });
+    let (mut a, _rx) = app();
+    // A block of the map: once to choose it, once more to open it.
+    press(&mut a, "m");
+    choose(&mut a, "vllm");
+    screen(&mut a, 148, 44);
+    let i = names(&a).iter().position(|n| n == "claude").unwrap();
+    let r = a.hits.iter().find(|(r, h)| *h == Hit::Row(i) && r.height > 1).unwrap().0;
+    click(&mut a, r.x, r.y);
+    assert!(a.who.path.is_empty() && a.sel == i);
+    screen(&mut a, 148, 44);
+    click(&mut a, r.x, r.y);
+    assert_eq!(a.who.path, ["claude"]);
+    // The menu's second entry.
+    press(&mut a, ":");
+    screen(&mut a, 148, 44);
+    let r = a.hits.iter().find(|(_, h)| *h == Hit::Pick(1)).unwrap().0;
+    click(&mut a, r.x, r.y);
+    assert_eq!((a.focus, a.popup.is_none()), (Focus::Cpu, true));
+    // Inside stays open, outside closes.
+    press(&mut a, "?");
+    screen(&mut a, 148, 44);
+    click(&mut a, 74, 20);
+    assert!(a.popup.is_some());
+    click(&mut a, 0, 0);
+    assert!(a.popup.is_none());
+}
+
+#[test]
+fn details_act_on_the_program_they_show() {
+    let (mut a, _rx) = app();
+    // Opened on the first line, without choosing one.
+    press(&mut a, "i");
+    let Some(Popup::Details(d)) = &a.popup else { panic!() };
+    let (name, ids) = (d.name.clone(), d.ids.clone());
+    // Then another program takes the first place.
+    let mut s = demo::snapshot(NOW + 1000);
+    for p in s.procs.iter_mut().filter(|p| *p.app != *name) {
+        (p.vram, p.gpu) = (90 << 30, 99.0);
+    }
+    a.take(s);
+    press(&mut a, "x");
+    let Some(Popup::Menu { target: Target::Procs(n, v), .. }) = &a.popup else { panic!() };
+    assert_eq!(*n, name);
+    assert!(!v.is_empty() && v.iter().all(|p| ids.contains(&(p.pid, p.start))));
+    // Once it has ended there is nothing to act on.
+    press(&mut a, "\x1bi");
+    let mut s = demo::snapshot(NOW + 2000);
+    s.procs.retain(|p| !ids.contains(&(p.pid, p.start)));
+    a.take(s);
+    press(&mut a, "x");
+    assert!(a.popup.is_none() && a.msg.is_some());
+}
+
+#[test]
+fn the_systems_memory_is_explained_and_stays_in_sight() {
+    let (mut a, _rx) = app();
+    let mut s = demo::snapshot(NOW + 1000);
+    s.mem.used += 3 << 30;
+    (s.mem.swap_held, s.mem.kernel) = (1 << 30, 700 << 20);
+    a.take(s);
+    press(&mut a, "m");
+    let s = screen(&mut a, 148, 44);
+    assert!(s.contains("graphics and shared, 1.0 GB compressed swap, 700 MB kernel"), "{s}");
+    // A list that doesn't fit still names it.
+    let s = screen(&mut a, 148, 24);
+    assert!(s.contains(" more, system 5.6 GB: 3.9 GB graphics and shared, "), "{s}");
+    let s = screen(&mut a, 80, 24);
+    assert!(s.contains(" more, system 5.6 GB"), "{s}");
+}
+
+#[test]
+fn a_new_start_shows_its_first_reading_in_the_graph() {
+    let (tx, _rx) = channel();
+    let mut a = App::new(Config::default(), theme::pick("dark"), None, tx);
+    a.take(demo::snapshot(NOW));
+    press(&mut a, "i");
+    for (w, h) in [(148, 44), (80, 24)] {
+        let s = screen(&mut a, w, h);
+        assert!(s.contains('█') && !s.contains("steady"), "{s}");
+    }
 }

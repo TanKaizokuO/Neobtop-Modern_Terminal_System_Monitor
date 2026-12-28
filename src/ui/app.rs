@@ -1,7 +1,10 @@
 //! What the screen is showing, and how keys and the mouse change it. No drawing here.
 use super::theme::Theme;
+use super::who::{self, Then, Who};
+use super::windows::{self, Details};
 use crate::actions::{ProcAction, UnitAction};
 use crate::alerts::{Engine, Event as Alert, Notifier};
+use crate::collect::inspect::Facts;
 use crate::config::Config;
 use crate::group::{self, Group};
 use crate::history::{Minute, Reader};
@@ -30,6 +33,9 @@ pub enum Focus {
     Containers,
     Services,
     Alerts,
+    /// Each processor thread, and each graphics card, with every figure there is.
+    Threads,
+    Cards,
 }
 
 /// What a block on the main screen shows. One of them is the big one.
@@ -108,6 +114,7 @@ pub enum Key {
     Proc(u32, u64),
     Container(Arc<str>),
     Service(Arc<str>, bool),
+    Piece(String),
 }
 
 #[derive(Clone, Debug)]
@@ -118,6 +125,8 @@ pub enum Row {
     Proc { at: usize, depth: usize, folded: bool },
     Container(usize),
     Service(usize),
+    /// Position in the lines of the view that says who uses what.
+    Piece(usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -127,6 +136,9 @@ pub enum Hit {
     Focus(Focus),
     Block(Lead),
     Timeline { from: i64, to: i64, x: u16, w: u16 },
+    /// Inside an open window, and one of the lines in it.
+    Window,
+    Pick(usize),
 }
 
 #[derive(Clone, Debug)]
@@ -145,7 +157,9 @@ pub enum Action {
 #[derive(Clone, Debug)]
 pub enum Popup {
     Help,
-    Info(Box<Proc>),
+    Details(Box<Details>),
+    Search { text: String, at: usize },
+    Settings { at: usize },
     Menu { target: Target, items: Vec<(Action, &'static str)>, at: usize },
     Confirm { target: Target, action: Action, name: &'static str },
 }
@@ -165,6 +179,8 @@ pub enum Msg {
     Snapshot(Box<Snapshot>, Recording),
     Input(crossterm::event::Event),
     Done(Result<String, String>),
+    /// What was found out about the process that details were asked for.
+    Facts((u32, u64), Facts),
 }
 
 /// Timeline lengths, in minutes.
@@ -181,7 +197,7 @@ pub struct App {
     pub shown: Arc<Snapshot>,
     /// Readings leading up to `view` when it is older than the ring.
     past: Vec<Arc<Snapshot>>,
-    reader: Option<Reader>,
+    pub reader: Option<Reader>,
     pub minutes: Vec<Minute>,
     pub range: usize,
     pub focus: Focus,
@@ -199,6 +215,9 @@ pub struct App {
     open: HashSet<Arc<str>>,
     folded: HashSet<(u32, u64)>,
     pub groups: Vec<Group>,
+    pub who: Who,
+    /// Earlier readings that were looked up, by how many minutes back and from which minute.
+    pub found: Vec<(i64, i64, Option<Then>)>,
     pub rows: Vec<Row>,
     pub sel: usize,
     key: Option<Key>,
@@ -207,14 +226,14 @@ pub struct App {
     pub popup: Option<Popup>,
     pub msg: Option<(String, bool, Instant)>,
     pub engine: Engine,
-    notifier: Notifier,
+    pub notifier: Notifier,
     pub events: Vec<Alert>,
     pub activity: HashMap<Arc<str>, VecDeque<f32>>,
     pub hits: Vec<(Rect, Hit)>,
     pub recording: Recording,
     pub quit: bool,
     pub refresh_ms: Arc<AtomicU64>,
-    tx: Sender<Msg>,
+    pub tx: Sender<Msg>,
 }
 
 impl App {
@@ -248,6 +267,8 @@ impl App {
             open: HashSet::new(),
             folded: HashSet::new(),
             groups: Vec::new(),
+            who: Who::default(),
+            found: Vec::new(),
             rows: Vec::new(),
             sel: 0,
             key: None,
@@ -275,7 +296,28 @@ impl App {
             Msg::Input(_) => {}
             Msg::Done(Ok(s)) => self.say(s, false),
             Msg::Done(Err(s)) => self.say(s, true),
+            Msg::Facts(id, f) => {
+                if let Some(Popup::Details(d)) = &mut self.popup
+                    && d.ids[0] == id {
+                        d.facts = Some(f);
+                    }
+            }
         }
+    }
+
+    /// Opens the screen chosen in the settings.
+    pub fn begin(&mut self) {
+        match self.cfg.start.as_str() {
+            "memory" => self.go(Focus::Memory),
+            "grew" => self.toggle_grew(),
+            "processor" => self.go(Focus::Cpu),
+            "gpu" => self.go(Focus::Gpu),
+            _ => {}
+        }
+    }
+
+    pub fn degrees(&self, c: f32) -> String {
+        if self.cfg.temperature == "f" { format!("{:.0}°F", c * 1.8 + 32.0) } else { format!("{c:.0}°C") }
     }
 
     pub fn say(&mut self, s: impl Into<String>, bad: bool) {
@@ -334,6 +376,7 @@ impl App {
             self.shown = self.live.clone();
             if first {
                 // The list starts out sorted by the big block, once it is known which that is.
+                self.chosen = windows::first_lead(&self.cfg, &self.shown, &self.order());
                 self.sort = self.lead().sort();
                 self.overview_sort = (self.sort, false);
             }
@@ -369,6 +412,11 @@ impl App {
         self.chosen = Some(l);
         self.sort = l.sort();
         self.reverse = false;
+        self.to_top();
+    }
+
+    /// Selects the first line.
+    pub fn to_top(&mut self) {
         self.key = None;
         self.sel = 0;
         self.offset = 0;
@@ -532,8 +580,8 @@ impl App {
 
     // ---- the list ----
 
-    fn matches(&self, p: &Proc) -> bool {
-        if self.focus == Focus::Gpu && p.gpu < 0.05 && p.vram == 0 {
+    pub fn matches(&self, p: &Proc) -> bool {
+        if self.focus == Focus::Cards && p.gpu < 0.05 && p.vram == 0 {
             return false;
         }
         let f = self.filter.to_lowercase();
@@ -559,6 +607,7 @@ impl App {
                 }).map(Row::Service));
             }
             Focus::Alerts | Focus::Network => {}
+            f if who::is_view(f) => self.who_rows(&mut rows),
             _ => self.process_rows(&snap, &mut rows),
         }
         self.rows = rows;
@@ -665,10 +714,11 @@ impl App {
             Row::Proc { at, .. } => s.procs.get(*at).map(|p| Key::Proc(p.pid, p.start))?,
             Row::Container(i) => Key::Container(s.containers.get(*i)?.id.clone()),
             Row::Service(i) => s.services.get(*i).map(|v| Key::Service(v.name.clone(), v.user))?,
+            Row::Piece(i) => Key::Piece(self.who.lines.get(*i)?.key.clone()),
         })
     }
 
-    fn select(&mut self, i: usize) {
+    pub fn select(&mut self, i: usize) {
         self.sel = i.min(self.rows.len().saturating_sub(1));
         self.key = self.rows.get(self.sel).and_then(|r| self.key_of(r));
         self.keep_visible();
@@ -686,24 +736,33 @@ impl App {
 
     fn set_focus(&mut self, f: Focus) {
         // Pressing the same key again goes back.
-        let f = if self.focus == f { Focus::Overview } else { f };
+        if self.focus != f {
+            self.go(f);
+        } else if self.who.path.is_empty() {
+            self.go(Focus::Overview);
+        } else {
+            self.who.path.clear();
+            self.to_top();
+        }
+    }
+
+    pub fn go(&mut self, f: Focus) {
         if self.focus == Focus::Overview {
             self.overview_sort = (self.sort, self.reverse);
         }
         let sort = match f {
-            Focus::Cpu => Some(Sort::Cpu),
+            Focus::Cpu | Focus::Threads => Some(Sort::Cpu),
             Focus::Memory => Some(Sort::Mem),
-            Focus::Gpu => Some(Sort::Vram),
+            Focus::Gpu | Focus::Cards => Some(Sort::Vram),
             Focus::Disk => Some(Sort::Disk),
             _ => None,
         };
         (self.sort, self.reverse) = sort.map_or(self.overview_sort, |s| (s, false));
         self.focus = f;
-        self.key = None;
-        self.sel = 0;
-        self.offset = 0;
+        self.who.path.clear();
+        self.who.grew = false;
         self.filter.clear();
-        self.rebuild();
+        self.to_top();
     }
 
     fn set_sort(&mut self, s: Sort) {
@@ -717,7 +776,7 @@ impl App {
             Some(Row::Group(i, _)) => {
                 let g = &self.groups[i];
                 if g.members.len() == 1 {
-                    return self.info(g.members[0]);
+                    return self.open_details(false);
                 }
                 let app = g.app.clone();
                 if !self.open.remove(&app) {
@@ -730,7 +789,7 @@ impl App {
                 let p = &self.shown.procs[at];
                 let (k, has_kids) = ((p.pid, p.start), self.shown.procs.iter().any(|c| c.ppid == p.pid));
                 if !has_kids {
-                    return self.info(at);
+                    return self.open_details(false);
                 }
                 if !self.folded.remove(&k) {
                     self.folded.insert(k);
@@ -738,23 +797,14 @@ impl App {
                 self.key = Some(Key::Proc(k.0, k.1));
                 self.rebuild();
             }
-            Some(Row::Proc { at, .. }) => self.info(at),
+            Some(Row::Proc { .. }) => self.open_details(false),
+            Some(Row::Piece(_)) => self.open_piece(),
             Some(Row::Container(_) | Row::Service(_)) => self.open_menu(),
             None => {}
         }
     }
 
-    fn info(&mut self, at: usize) {
-        self.popup = self.shown.procs.get(at).map(|p| Popup::Info(Box::new(p.clone())));
-    }
-
-    fn open_menu(&mut self) {
-        if self.cfg.read_only {
-            return self.say("Read-only mode: actions are off", false);
-        }
-        if self.view.is_some() {
-            return self.say("You are looking at the past. Press L to return to now first", false);
-        }
+    pub fn open_menu(&mut self) {
         let s = self.shown.clone();
         let target = match self.rows.get(self.sel) {
             Some(Row::Group(i, _)) => {
@@ -764,8 +814,23 @@ impl App {
             Some(Row::Proc { at, .. }) => Target::Procs(s.procs[*at].name.to_string(), vec![s.procs[*at].clone()]),
             Some(Row::Container(i)) => Target::Container(s.containers[*i].clone()),
             Some(Row::Service(i)) => Target::Service(s.services[*i].clone()),
+            Some(Row::Piece(i)) => match self.who.piece(*i).filter(|p| !p.at.is_empty()) {
+                Some(p) => Target::Procs(p.name.to_string(), p.at.iter().map(|m| s.procs[*m].clone()).collect()),
+                None => return self.say("There is no program to act on here", false),
+            },
             None => return,
         };
+        self.offer(target);
+    }
+
+    /// Asks what to do with something.
+    pub fn offer(&mut self, target: Target) {
+        if self.cfg.read_only {
+            return self.say("Read-only mode: actions are off", false);
+        }
+        if self.view.is_some() {
+            return self.say("You are looking at the past. Press L to return to now first", false);
+        }
         let items = match &target {
             Target::Procs(..) => ProcAction::ALL.iter().map(|(a, n)| (Action::Proc(*a), *n)).collect(),
             Target::Container(Container { running, .. }) | Target::Service(Service { running, .. }) => {
@@ -822,11 +887,9 @@ impl App {
                 KeyCode::Char(c) => self.filter.push(c),
                 _ => {}
             }
-            self.key = None;
-            self.sel = 0;
-            self.offset = 0;
-            return self.rebuild();
+            return self.to_top();
         }
+        let view = who::is_view(self.focus);
         let big = if k.modifiers.contains(KeyModifiers::SHIFT) { 10 } else { 1 };
         match k.code {
             KeyCode::Char('q') => self.quit = true,
@@ -834,10 +897,13 @@ impl App {
                 if !self.filter.is_empty() {
                     self.filter.clear();
                     self.rebuild();
+                } else if view && self.close_piece() {
                 } else if self.view.is_some() {
                     self.go_live();
                 } else if self.focus != Focus::Overview {
-                    self.set_focus(Focus::Overview);
+                    self.go(Focus::Overview);
+                } else {
+                    self.open_search();
                 }
             }
             KeyCode::Char(n @ '1'..='9') => {
@@ -853,6 +919,11 @@ impl App {
             KeyCode::Char('o') => self.set_focus(Focus::Containers),
             KeyCode::Char('s') => self.set_focus(Focus::Services),
             KeyCode::Char('a') => self.set_focus(Focus::Alerts),
+            KeyCode::Char('C') => self.set_focus(Focus::Threads),
+            KeyCode::Char('G') => self.set_focus(Focus::Cards),
+            KeyCode::Char('w') => self.toggle_grew(),
+            KeyCode::Char(':') => self.open_search(),
+            KeyCode::Char(',') => self.popup = Some(Popup::Settings { at: 0 }),
             KeyCode::Up | KeyCode::Char('k') => self.select(self.sel.saturating_sub(1)),
             KeyCode::Down | KeyCode::Char('j') => self.select(self.sel + 1),
             KeyCode::PageUp => self.select(self.sel.saturating_sub(self.page)),
@@ -860,13 +931,18 @@ impl App {
             KeyCode::Home => self.select(0),
             KeyCode::End => self.select(usize::MAX),
             KeyCode::Enter => self.toggle_row(),
-            KeyCode::Char('i') => match self.rows.get(self.sel) {
-                Some(Row::Proc { at, .. }) => self.info(*at),
-                Some(Row::Group(i, _)) => self.info(self.groups[*i].members[0]),
-                _ => {}
-            },
+            KeyCode::Char('i') => self.open_details(true),
             KeyCode::Char('x') | KeyCode::Delete => self.open_menu(),
-            KeyCode::Char('/') | KeyCode::Char('f') => self.typing = true,
+            KeyCode::Char('/') | KeyCode::Char('f') => {
+                self.typing = true;
+                // Searches everything, not only what is open.
+                if view && !self.who.path.is_empty() {
+                    self.who.path.clear();
+                    self.to_top();
+                }
+            }
+            // These change the list of the other screens.
+            KeyCode::Char('v' | 'r' | 'p') | KeyCode::Tab | KeyCode::BackTab if view => {}
             KeyCode::Char('v') => {
                 self.mode = match self.mode {
                     ListMode::Apps => ListMode::Flat,
@@ -896,6 +972,7 @@ impl App {
                 if self.view.is_some() { self.go_live() } else { self.step(-1) }
             }
             KeyCode::Char('L') | KeyCode::Char('l') => self.go_live(),
+            KeyCode::Char('z') if view && self.who.grew => self.next_span(),
             KeyCode::Char('z') => self.range = (self.range + 1) % RANGES.len(),
             KeyCode::Char('Z') => self.range = (self.range + RANGES.len() - 1) % RANGES.len(),
             KeyCode::Char('+') | KeyCode::Char('=') | KeyCode::Char('-') => {
@@ -934,23 +1011,36 @@ impl App {
                 // Enter does nothing here, so pressing it twice can't end something by accident.
                 _ => Some(Popup::Confirm { target, action, name }),
             },
-            (Popup::Info(_), KeyCode::Char('x')) => {
-                self.open_menu();
-                self.popup.take()
-            }
-            _ => None,
+            (Popup::Details(d), code) => return self.details_key(code, d),
+            (Popup::Search { text, at }, code) => return self.search_key(code, text, at),
+            (Popup::Settings { at }, code) => return self.settings_key(code, at),
+            (Popup::Help, _) => None,
         };
     }
 
-    pub fn on_mouse(&mut self, m: MouseEvent) {
-        if self.popup.is_some() {
-            if matches!(m.kind, MouseEventKind::Down(_)) && !matches!(self.popup, Some(Popup::Confirm { .. })) {
-                self.popup = None;
+    fn popup_mouse(&mut self, kind: MouseEventKind, hit: Option<Hit>) {
+        match (kind, hit, &mut self.popup) {
+            (MouseEventKind::ScrollUp, _, Some(Popup::Search { .. } | Popup::Settings { .. })) => self.popup_key(KeyCode::Up.into()),
+            (MouseEventKind::ScrollDown, _, Some(Popup::Search { .. } | Popup::Settings { .. })) => self.popup_key(KeyCode::Down.into()),
+            (MouseEventKind::Down(MouseButton::Left), Some(Hit::Pick(i)), Some(Popup::Search { at, .. } | Popup::Menu { at, .. })) => {
+                *at = i;
+                self.popup_key(KeyCode::Enter.into());
             }
-            return;
+            (MouseEventKind::Down(MouseButton::Left), Some(Hit::Pick(i)), Some(Popup::Settings { at })) => {
+                if *at == i { self.change(i, 1) } else { *at = i }
+            }
+            (_, _, Some(Popup::Confirm { .. })) | (_, Some(Hit::Window | Hit::Pick(_)), _) => {}
+            (MouseEventKind::Down(_), ..) => self.popup = None,
+            _ => {}
         }
+    }
+
+    pub fn on_mouse(&mut self, m: MouseEvent) {
         let at = (m.column, m.row);
         let hit = self.hits.iter().rev().find(|(r, _)| r.contains(at.into())).map(|h| h.1);
+        if self.popup.is_some() {
+            return self.popup_mouse(m.kind, hit);
+        }
         match (m.kind, hit) {
             (MouseEventKind::ScrollUp, _) => self.select(self.sel.saturating_sub(3)),
             (MouseEventKind::ScrollDown, _) => self.select(self.sel + 3),

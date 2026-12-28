@@ -72,7 +72,8 @@ enum HistoryCmd {
 fn main() -> Result<()> {
     let cli = Cli::parse();
     let mut cfg = config::Config::load(cli.config)?;
-    cfg.read_only |= cli.read_only;
+    cfg.locked = cli.read_only || cli.demo;
+    cfg.read_only |= cfg.locked;
     match cli.command {
         None => ui::run(cfg, cli.demo),
         Some(Cmd::Json { watch, raw_commands }) => {

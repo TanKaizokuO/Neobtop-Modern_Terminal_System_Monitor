@@ -5,6 +5,8 @@ mod draw;
 mod graph;
 pub mod theme;
 mod blocks;
+mod who;
+mod windows;
 
 use crate::collect::Collector;
 use crate::config::{self, Config};
@@ -25,6 +27,9 @@ pub fn run(mut cfg: Config, demo: bool) -> Result<()> {
     cfg.alerts.desktop &= !demo;
     if demo {
         cfg.alerts.webhook = None;
+        // Trying things out in the demo changes nothing.
+        cfg.file = None;
+        cfg.locked = true;
     }
     anyhow::ensure!(std::io::stdout().is_terminal(), "the screen needs a terminal; for scripts, use `neobtop json`");
     let (tx, rx) = channel();
@@ -37,6 +42,7 @@ pub fn run(mut cfg: Config, demo: bool) -> Result<()> {
     let collector = if demo {
         app.host = "demo".into();
         app.demo = true;
+        demo::opened(crate::util::now_ms());
         for i in (1..=3600).rev() {
             app.take(demo::snapshot(crate::util::now_ms() - i * 1000));
         }
@@ -44,6 +50,8 @@ pub fn run(mut cfg: Config, demo: bool) -> Result<()> {
     } else {
         collect_loop(cfg, dir, tx.clone(), stopped, pace)?
     };
+
+    app.begin();
 
     let mut term = ratatui::init();
     execute!(std::io::stdout(), EnableMouseCapture).ok();

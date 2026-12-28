@@ -153,8 +153,8 @@ struct Part {
 }
 
 /// `22.6 of 24.0 GB`, without repeating the unit.
-fn of(used: u64, total: u64) -> String {
-    let (a, b) = (bytes(used), bytes(total));
+pub fn of(used: u64, total: u64) -> String {
+    let (a, b) = (bytes(used), bytes(total).replace(".0 ", " "));
     match (a.split_once(' '), b.split_once(' ')) {
         (Some((n, u)), Some((_, v))) if u == v => format!("{n} of {b}"),
         _ => format!("{a} of {b}"),
@@ -176,7 +176,7 @@ fn model(name: &str) -> &str {
 }
 
 /// `GeForce RTX 4090` is known as `RTX 4090`; a code name in brackets says little here.
-fn card_name(g: &Gpu) -> String {
+pub fn card_name(g: &Gpu) -> String {
     let n = g.name.split(" (").next().unwrap_or_default();
     let n = n.trim_start_matches("NVIDIA ").trim_start_matches("GeForce ");
     n.strip_prefix("Radeon RX").map_or(n.to_string(), |r| format!("RX{r}"))
@@ -198,7 +198,7 @@ pub fn fill_of(app: &App, lead: Lead) -> Color {
 
 fn part(app: &App, s: &Snapshot, lead: Lead, no: usize) -> Part {
     let fact = |k: &str, v: Option<String>| v.map(|v| (k.to_string(), v));
-    let degrees = |c: Option<f32>| c.map(|c| format!("{c:.0}°C"));
+    let degrees = |c: Option<f32>| c.map(|c| app.degrees(c));
     let mut p = Part { lead, no, name: String::new(), short: String::new(), value: lead.reading(s), fill: fill_of(app, lead), hot: false, note: None, side: None, brief: Vec::new(), facts: Vec::new() };
     match lead {
         Lead::Cpu => {
@@ -522,7 +522,7 @@ mod tests {
         let g = |n: &str| card_name(&Gpu { name: n.into(), ..Default::default() });
         assert_eq!([g("GeForce RTX 4090"), g("Radeon RX 7900 XTX"), g("Intel Graphics (Arrow Lake-P)"), g("RTX A4000")], ["RTX 4090", "RX 7900 XTX", "Intel Graphics", "RTX A4000"]);
         assert_eq!(of(59 << 30, 128 << 30), "59.0 of 128 GB");
-        assert_eq!(of(200 << 20, 8 << 30), "200 MB of 8.0 GB");
+        assert_eq!(of(200 << 20, 8 << 30), "200 MB of 8 GB");
         assert_eq!(thousands(2228), "2,228");
         assert_eq!((of_total(23 << 30, 24 << 30), of_total(300 << 20, 8 << 30)), ("of 24".into(), "of 8 GB".into()));
         assert_eq!(["RTX A4000", "H100 PCIe", "A100-SXM4-80GB", "Apple M4 Max", "TITAN V"].map(model), ["A4000", "H100", "A100", "M4", "TITAN V"]);

@@ -8,7 +8,7 @@ use crate::model::Snapshot;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::collections::HashMap;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -129,7 +129,8 @@ fn private_dir(dir: &Path) -> Result<()> {
 
 fn open_private(p: &Path) -> std::io::Result<File> {
     let mut o = OpenOptions::new();
-    o.create(true).append(true);
+    // Windows only locks files that are also open for reading.
+    o.create(true).read(true).append(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
@@ -189,8 +190,10 @@ impl Writer {
     pub fn open(dir: &Path, settings: &Settings) -> Result<Option<Writer>> {
         private_dir(dir)?;
         let lock = open_private(&dir.join("writer.lock"))?;
-        if lock.try_lock().is_err() {
-            return Ok(None);
+        match lock.try_lock() {
+            Ok(()) => {}
+            Err(TryLockError::WouldBlock) => return Ok(None),
+            Err(TryLockError::Error(e)) => return Err(e).context("could not lock the history"),
         }
         let w = Writer {
             dir: dir.into(),

@@ -9,6 +9,7 @@ pub mod history;
 pub mod identity;
 pub mod mask;
 pub mod model;
+pub mod pieces;
 pub mod recorder;
 pub mod ui;
 pub mod util;

@@ -56,6 +56,27 @@ mod imp {
             .map_or(0, |pages| pages * page)
     }
 
+    /// Memory that holds compressed swap, and memory the kernel can't give back.
+    pub fn system_memory() -> (u64, u64) {
+        let info = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
+        let (zswap, kernel) = parse_meminfo(&info);
+        let zram: u64 = std::fs::read_to_string("/proc/swaps")
+            .unwrap_or_default()
+            .lines()
+            .filter_map(|l| l.split_whitespace().next()?.strip_prefix("/dev/zram"))
+            .filter_map(|n| read_trim(format!("/sys/block/zram{n}/mm_stat"))?.split_whitespace().nth(2)?.parse::<u64>().ok())
+            .sum();
+        (zswap + zram, kernel)
+    }
+
+    pub fn parse_meminfo(text: &str) -> (u64, u64) {
+        let sum = |names: &[&str]| {
+            let of = |l: &str| l.split_once(':').filter(|(k, _)| names.contains(k)).and_then(|(_, v)| v.split_whitespace().next()?.parse::<u64>().ok());
+            text.lines().filter_map(of).sum::<u64>() * 1024
+        };
+        (sum(&["Zswap"]), sum(&["SUnreclaim", "KernelStack", "PageTables", "Percpu"]))
+    }
+
     pub fn origin(pid: u32) -> Origin {
         std::fs::read_to_string(format!("/proc/{pid}/cgroup")).map(|s| parse_cgroup(&s)).unwrap_or_default()
     }
@@ -116,6 +137,13 @@ mod imp {
             let app = parse_cgroup("0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-x.scope");
             assert!(app.service.is_none() && app.container.is_none());
         }
+
+        #[test]
+        fn finds_the_systems_own_memory() {
+            let text = "MemTotal: 1000 kB\nZswap: 7 kB\nZswapped: 90 kB\nSlab: 50 kB\nSUnreclaim: 20 kB\nKernelStack: 3 kB\nPageTables: 4 kB\nSecPageTables: 9 kB\nPercpu: 1 kB\n";
+            assert_eq!(parse_meminfo(text), (7 << 10, 28 << 10));
+            assert_eq!(parse_meminfo(""), (0, 0));
+        }
     }
 }
 
@@ -133,6 +161,9 @@ mod imp {
     }
     pub fn shared_memory(_pid: u32) -> u64 {
         0
+    }
+    pub fn system_memory() -> (u64, u64) {
+        (0, 0)
     }
     pub fn origin(_pid: u32) -> Origin {
         Origin::default()

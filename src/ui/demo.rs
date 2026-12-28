@@ -1,6 +1,51 @@
 //! Made-up data for `--demo`: two NVIDIA cards and a busy AI workstation.
 //! Lets the GPU screens be seen and tested on a machine without them.
+use crate::collect::inspect::{Facts, Reach};
 use crate::model::*;
+use std::sync::atomic::{AtomicI64, Ordering};
+
+/// When the demo was opened. What happened before is told relative to it.
+static OPENED: AtomicI64 = AtomicI64::new(1_767_000_000_000);
+
+pub fn opened(ts: i64) {
+    OPENED.store(ts, Ordering::Relaxed);
+}
+
+struct Made {
+    app: &'static str,
+    name: &'static str,
+    label: &'static str,
+    cmd: &'static str,
+    parent: u32,
+    /// Minutes before the demo was opened.
+    since: i64,
+    mem: f32,
+    /// Memory added in the hour before.
+    grew: f32,
+    cpu: f32,
+    gpu: f32,
+    vram: f32,
+}
+
+const NONE: Made = Made { app: "", name: "", label: "", cmd: "", parent: 1, since: 4 * 24 * 60, mem: 0.0, grew: 0.0, cpu: 0.0, gpu: 0.0, vram: 0.0 };
+
+/// The folder and ports of a made-up process.
+pub fn facts(p: &Proc) -> Facts {
+    let (folder, ports) = match (&*p.app, &*p.label) {
+        ("vllm", _) => ("/app", vec![(8000, Reach::Network)]),
+        ("train_lora.py", _) => ("~/work/qwen-finetune", vec![]),
+        ("ollama", _) => ("/usr/share/ollama", vec![(11434, Reach::Machine)]),
+        ("node", "dev server") => ("~/work/website", vec![(3000, Reach::Machine)]),
+        ("node", _) => ("/srv/dashboard", vec![(8080, Reach::Network)]),
+        ("postgres", _) => ("/var/lib/postgresql", vec![(5432, Reach::Machine)]),
+        ("redis", _) => ("/data", vec![(6379, Reach::Machine)]),
+        ("caddy", _) => ("/etc/caddy", vec![(443, Reach::Network)]),
+        ("claude", l) => return Facts { folder: Some(format!("~/work/{l}")), ports: Some(vec![]) },
+        ("uv" | "chrome" | "rust-analyzer" | "tsserver", _) => ("~/work/website", vec![]),
+        _ => ("~", vec![]),
+    };
+    Facts { folder: Some(folder.into()), ports: Some(ports) }
+}
 
 fn wave(t: f64, seed: f64) -> f32 {
     let x = (t * 0.11 + seed).sin() * 0.5 + (t * 0.037 + seed * 2.3).sin() * 0.35 + (t * 0.53 + seed * 5.1).sin() * 0.15;
@@ -14,56 +59,88 @@ pub fn snapshot(ts: i64) -> Snapshot {
     let spike = 38.0 * (wave(t / 9.0, 3.0) - 0.72).max(0.0) / 0.28 + if (ts / 1000) % 1490 < 40 { 34.0 } else { 0.0 };
     // Slower changes, so an hour of history has a shape.
     let slow = |seed: f64| wave(t / 14.0, seed);
-    let mut procs = Vec::new();
-    let mut add = |app: &str, name: &str, label: &str, cmd: &str, cpu: f32, mem: f32, gpu: f32, vram: f32| {
-        let i = procs.len() as u32;
+    // Hours before the demo was opened. Memory rises towards that moment.
+    let opened = OPENED.load(Ordering::Relaxed);
+    let before = (opened - ts) as f32 / 3.6e6;
+    let missing = if before > 0.0 { (1.0 - (-1.2 * before).exp()) * 1.43 } else { 0.0 };
+    let mut procs: Vec<Proc> = Vec::new();
+    let mut pid = 1963;
+    // Gives back the number the process got, for the ones it starts.
+    let mut add = |m: Made| {
+        pid += 37;
+        let start = opened / 1000 - m.since * 60;
+        let mem = m.mem - m.grew * missing;
+        if start * 1000 > ts || mem <= 0.0 {
+            return pid;
+        }
         procs.push(Proc {
-            pid: 2000 + i * 37,
-            ppid: 1,
-            start: 1_700_000_000 + i as u64 * 911,
-            app: app.into(),
-            name: name.into(),
-            label: label.into(),
-            cmd: cmd.into(),
+            pid,
+            ppid: m.parent,
+            start: start as u64,
+            app: m.app.into(),
+            name: if m.name.is_empty() { m.app } else { m.name }.into(),
+            label: m.label.into(),
+            cmd: if m.cmd.is_empty() { m.app } else { m.cmd }.into(),
             user: "demo".into(),
-            cpu,
+            cpu: m.cpu,
             mem: gb(mem),
-            mem_shared: gb(mem * 0.2),
-            gpu,
-            vram: gb(vram),
-            card: (vram > 0.0).then_some((app == "train_lora.py" || app == "ollama") as u8),
-            read_bps: if app == "train_lora.py" { (wave(t, 9.0) * 3e8) as u64 } else { 0 },
+            mem_shared: gb((mem * 0.2).min(0.05)),
+            gpu: m.gpu,
+            vram: gb(m.vram),
+            card: (m.vram > 0.0).then_some((m.app == "train_lora.py" || m.app == "ollama") as u8),
+            read_bps: if m.app == "train_lora.py" { (wave(t, 9.0) * 3e8) as u64 } else { 0 },
             state: 'S',
             ..Default::default()
         });
+        pid
     };
     let (g0, g1) = (30.0 + slow(1.0) * 45.0 + wave(t, 1.0) * 23.0, 14.0 + slow(4.0) * 34.0 + wave(t, 4.0) * 20.0);
-    add("vllm", "vllm", "llama-70b-server", "vllm serve meta-llama/Llama-3.3-70B-Instruct --api-key demo", 4.0 + wave(t, 2.0) * 4.0, 18.2, g0 - 4.0, 21.0);
-    add("train_lora.py", "python3", "qwen-finetune", "python3 train_lora.py --batch 8", 7.0 + spike, 24.6, g1, 8.6);
-    for (i, l) in ["embeddings", "reranker"].iter().enumerate() {
-        add("ollama", "ollama", l, "ollama runner", 0.4, 1.9, wave(t, 7.0 + i as f64) * 6.0, 2.1);
+    add(Made { app: "vllm", label: "llama-70b-server", cmd: "vllm serve meta-llama/Llama-3.3-70B-Instruct --api-key demo", cpu: 4.0 + wave(t, 2.0) * 4.0, mem: 18.2, gpu: g0 - 4.0, vram: 21.0, ..NONE });
+    let desktop = add(Made { app: "gnome-shell", label: "desktop", cpu: 0.7, mem: 0.6, gpu: 1.0, vram: 0.5, ..NONE });
+    let kitty = add(Made { app: "kitty", label: "terminal", parent: desktop, cpu: 0.2, mem: 0.14, ..NONE });
+    let mut shell = |since| add(Made { app: "zsh", cmd: "/bin/zsh", parent: kitty, since, mem: 0.01, ..NONE });
+    let shells = [shell(300), shell(290), shell(270), shell(2900), shell(4100), shell(330)];
+    add(Made { app: "train_lora.py", name: "python3", label: "qwen-finetune", cmd: "python3 train_lora.py --batch 8", parent: shells[5], since: 325, cpu: 7.0 + spike, mem: 24.6, grew: 2.1, gpu: g1, vram: 8.6 });
+    for (i, label) in ["embeddings", "reranker"].into_iter().enumerate() {
+        add(Made { app: "ollama", label, cmd: "ollama runner", cpu: 0.4, mem: 1.7, gpu: wave(t, 7.0 + i as f64) * 6.0, vram: 2.1, ..NONE });
     }
-    for (i, l) in ["api", "website", "infra", "notes", "agents"].iter().enumerate() {
-        add("claude", "claude", l, "claude", wave(t, i as f64) * 1.4, 0.34, 0.0, 0.0);
+    // Each session with the tools it started.
+    let sessions = [("website", 285, 0.42, 0.06, 7), ("api", 280, 0.38, 0.04, 9), ("agents", 262, 0.33, 0.05, 7), ("infra", 2890, 0.31, 0.0, 5), ("notes", 4090, 0.28, 0.0, 5)];
+    for (i, (label, since, mem, grew, tools)) in sessions.into_iter().enumerate() {
+        let parent = add(Made { app: "claude", label, parent: shells[i], since, cpu: wave(t, i as f64) * 1.4, mem, grew, ..NONE });
+        for _ in 0..tools {
+            add(Made { app: "uv", label: "file and search tools", cmd: "uv tool uvx files-mcp", parent, since: since - 1, mem: 0.028, ..NONE });
+        }
+        if i == 0 {
+            add(Made { app: "node", label: "dev server", cmd: "next dev --port 3000", parent, since: 145, cpu: 0.4 + wave(t, 31.0), mem: 0.31, grew: 0.12, ..NONE });
+            let parent = add(Made { app: "chrome", label: "browser it is testing with", cmd: "chrome --headless --remote-debugging-port=0", parent, since: 42, cpu: 0.3, mem: 0.24, ..NONE });
+            for _ in 0..6 {
+                add(Made { app: "chrome", label: "browser it is testing with", cmd: "chrome --type=renderer --headless", parent, since: 42, cpu: 0.1, mem: 0.09, ..NONE });
+            }
+        }
     }
-    for i in 0..9 {
-        add("firefox", "firefox", if i == 0 { "main window" } else { "web page" }, "firefox", wave(t, 20.0 + i as f64) * 0.9, 0.42, if i == 0 { 2.0 } else { 0.0 }, if i == 0 { 0.4 } else { 0.0 });
+    let firefox = add(Made { app: "firefox", label: "main window", parent: desktop, since: 270, cpu: 0.4 + wave(t, 20.0) * 0.9, mem: 0.36, grew: 0.02, gpu: 2.0, vram: 0.4, ..NONE });
+    let pages = [(0.92, 0.64, 71), (0.61, 0.1, 140), (0.43, 0.0, 218), (0.31, 0.0, 242), (0.18, -0.05, 243), (0.12, 0.0, 268), (0.09, 0.0, 269), (0.06, 0.0, 269)];
+    for (i, (mem, grew, since)) in pages.into_iter().enumerate() {
+        add(Made { app: "firefox", label: "web page", cmd: "firefox -contentproc", parent: firefox, since, cpu: wave(t, 21.0 + i as f64) * 1.6 / (i + 1) as f32, mem, grew, ..NONE });
     }
-    add("postgres", "postgres", "shop-db", "postgres", 0.6, 0.8, 0.0, 0.0);
-    add("node", "node", "server.js · dashboard", "node server.js", 1.1, 0.5, 0.0, 0.0);
-    add("gnome-shell", "gnome-shell", "desktop", "gnome-shell", 0.7, 0.6, 1.0, 0.5);
-    for (i, l) in ["editor", "editor", "language server", "language server", "language server", "extension", "terminal"].iter().enumerate() {
-        add("code", "code", l, "code", wave(t, 40.0 + i as f64) * 0.6, 0.27, if i == 0 { 1.0 } else { 0.0 }, if i == 0 { 0.3 } else { 0.0 });
+    let code = add(Made { app: "code", label: "editor", parent: desktop, since: 237, cpu: wave(t, 40.0) * 0.6, mem: 0.3, gpu: 1.0, vram: 0.3, ..NONE });
+    for (app, label, mem, grew) in [("rust-analyzer", "language server", 0.98, 0.31), ("tsserver", "language server", 0.24, 0.0), ("code", "editor", 0.12, 0.0), ("code", "extension", 0.1, 0.0), ("code", "extension", 0.06, 0.0), ("code", "terminal", 0.1, 0.0)] {
+        add(Made { app, label, parent: code, since: 236, cpu: wave(t, 41.0 + mem as f64 * 9.0) * mem, mem, grew, ..NONE });
     }
-    for l in ["main window", "web page", "web page"] {
-        add("slack", "slack", l, "slack", 0.2, 0.24, 0.0, 0.0);
+    add(Made { app: "postgres", label: "shop-db", cpu: 0.6, mem: 0.8, ..NONE });
+    add(Made { app: "node", label: "server.js · dashboard", cmd: "node server.js", cpu: 1.1, mem: 0.5, ..NONE });
+    let slack = add(Made { app: "slack", label: "main window", parent: desktop, since: 267, cpu: 0.2, mem: 0.24, ..NONE });
+    for (mem, grew) in [(0.41, -0.22), (0.13, 0.0)] {
+        add(Made { app: "slack", label: "web page", cmd: "slack --type=renderer", parent: slack, since: 267, cpu: 0.2, mem, grew, ..NONE });
     }
-    add("redis", "redis-server", "shop-cache", "redis-server", 0.7, 0.2, 0.0, 0.0);
-    add("grafana", "grafana", "metrics", "grafana server", 0.3, 0.31, 0.0, 0.0);
-    add("dockerd", "dockerd", "container engine", "dockerd", 0.3, 0.15, 0.0, 0.0);
-    add("caddy", "caddy", "web server", "caddy run", 0.3, 0.09, 0.0, 0.0);
-    let cpu: f32 = procs.iter().map(|p| p.cpu).sum::<f32>().min(100.0);
-    let used: u64 = procs.iter().map(|p| p.mem).sum();
+    add(Made { app: "redis", name: "redis-server", label: "shop-cache", cmd: "redis-server", cpu: 0.7, mem: 0.2, ..NONE });
+    add(Made { app: "grafana", label: "metrics", cmd: "grafana server", since: 47, cpu: 0.3, mem: 0.31, ..NONE });
+    add(Made { app: "dockerd", label: "container engine", cpu: 0.3, mem: 0.15, ..NONE });
+    add(Made { app: "caddy", label: "web server", cmd: "caddy run", cpu: 0.3, mem: 0.09, ..NONE });
+    // Programs, and what the system itself takes.
+    let cpu = (procs.iter().map(|p| p.cpu).sum::<f32>() + 1.2).min(100.0);
+    let used = crate::pieces::fair(&procs).iter().sum::<u64>() + gb(2.6);
     let gpu = |name: &str, p: f32, vram: f32, total: f32, temp: f32, watts: f32, limit: f32, throttle: Option<&str>| Gpu {
         vendor: Vendor::Nvidia,
         name: name.into(),
@@ -108,7 +185,7 @@ pub fn snapshot(ts: i64) -> Snapshot {
             load: [cpu / 8.0, 4.1, 3.6],
             uptime_s: 312_000,
         },
-        mem: Mem { total: 128 << 30, used, available: (128u64 << 30).saturating_sub(used), swap_total: 8 << 30, swap_used: 200 << 20 },
+        mem: Mem { total: 128 << 30, used, available: (128u64 << 30).saturating_sub(used), swap_total: 8 << 30, swap_used: 200 << 20, ..Default::default() },
         gpus: vec![
             gpu("GeForce RTX 4090", g0, 22.4 + wave(t, 8.0) * 0.3, 24.0, 52.0, 450.0, 450.0, (g0 > 92.0).then_some("at its power limit")),
             gpu("RTX A4000", g1, 12.8 + wave(t, 5.0) * 0.4, 16.0, 44.0, 140.0, 140.0, None),
