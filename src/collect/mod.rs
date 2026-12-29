@@ -9,7 +9,7 @@ use crate::identity::{self, Raw};
 use crate::model::*;
 use anyhow::Result;
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use sysinfo::{
@@ -52,6 +52,13 @@ pub struct Collector {
 }
 
 const NOT_REAL_DISKS: &[&str] = &["squashfs", "overlay", "tmpfs", "devtmpfs", "efivarfs", "fuse.portal", "nsfs", "autofs", "devfs", "ramfs"];
+
+/// Whether this is a disk that can fill up. AppImages and disc images are read-only and always
+/// 100% full, and each AppImage has a file system type of its own, so a list of types misses them.
+fn real_disk(fs: &str, mount: &Path, read_only: bool, free: u64) -> bool {
+    let image = read_only && free == 0 && mount != Path::new("/");
+    !image && !NOT_REAL_DISKS.contains(&fs) && !mount.starts_with("/snap")
+}
 
 impl Collector {
     pub fn new() -> Result<Self> {
@@ -272,7 +279,7 @@ impl Collector {
             .iter()
             .filter(|d| {
                 let fs = d.file_system().to_string_lossy();
-                d.total_space() > 0 && !NOT_REAL_DISKS.contains(&fs.as_ref()) && !d.mount_point().starts_with("/snap")
+                d.total_space() > 0 && real_disk(&fs, d.mount_point(), d.is_read_only(), d.available_space())
             })
             .map(|d| {
                 let io = d.usage();
@@ -427,5 +434,22 @@ fn state_char(s: ProcessStatus) -> char {
         ProcessStatus::Stop | ProcessStatus::Tracing => 'T',
         ProcessStatus::UninterruptibleDiskSleep => 'D',
         _ => 'S',
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn images_that_are_always_full_are_not_disks() {
+        let real = |fs, at, read_only, free| real_disk(fs, Path::new(at), read_only, free);
+        assert!(!real("fuse.pdfcraft-0.23.2-linux-x86_64.AppImage", "/tmp/.mount_pdfcraCpNDeJ", true, 0));
+        assert!(!real("iso9660", "/media/me/Mint", true, 0));
+        assert!(!real("squashfs", "/", true, 0));
+        // A disk that really is full still counts, and so does a read-only one with space left.
+        assert!(real("ext4", "/home", false, 0));
+        assert!(real("ext4", "/mnt/backup", true, 5 << 30));
+        assert!(real("ext4", "/", true, 0));
     }
 }
